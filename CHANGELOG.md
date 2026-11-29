@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.11.4
+
+### Fixed
+- The `/model` menu silently dropped profiles beyond the fourth: Claude Code
+  reads only five positions and ignores the numbered
+  `ANTHROPIC_CUSTOM_MODEL_OPTION_2` family. Planner profiles (`"mode": "auto"`)
+  no longer occupy a menu slot — they execute nothing themselves and stay
+  reachable via `-p <name>` and `/model switch-to:<alias>`.
+
+### Added
+- Custom `/model` entries show the profile's `description` from config.json
+  (single line, capped) instead of `Profile: <alias>`.
+- `-v` prints every suffixed `ANTHROPIC_CUSTOM_MODEL_OPTION_*` variable.
+
 ## v1.11.3
 
 ### Fixed
