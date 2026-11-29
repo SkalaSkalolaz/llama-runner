@@ -68,7 +68,6 @@ type ModelSlot struct {
 // one local model (the one llama-server loaded) and, optionally, one external
 // OpenAI-compatible model. All five standard positions (Opus/Sonnet/Haiku/
 // Fable) plus the Custom entry are filled:
-
 //   - local mode (no external provider): every position carries the local
 //     model alias — the model llama-server actually serves;
 //   - hybrid mode (external provider configured): the four standard positions
@@ -129,22 +128,20 @@ func buildStaticMenu(cfg *config.Config) []ModelSlot {
 }
 
 // buildDynamicMenu lays out the /model menu when a profile catalog is
-// present:
+// present. Claude Code reads exactly five positions (Opus, Sonnet, Haiku,
+// Fable, Custom 1) — the numbered ANTHROPIC_CUSTOM_MODEL_OPTION_2 family is
+// ignored by the client, so at most FOUR distinct profiles can be offered:
+// the running one on Opus plus three others on Sonnet/Fable/Custom 1.
 //
-//   - Standard slots (Opus/Sonnet/Haiku/Fable) always carry the BARE
-//     primary model (PrimaryModel): Claude Code sends these values for
-//     background tasks (session titles, compaction, subagents) and the
-//     proxy routes such requests to whichever server is currently running
-//     — never restarting llama-server.
+//   - Opus     = switch-to:<running alias>   → "Default (recommended)"
+//   - Sonnet   = switch-to:<others[0]>
+//   - Haiku    = BARE primary model          → background traffic never swaps
+//   - Fable    = switch-to:<others[1]>
+//   - Custom 1 = switch-to:<others[2]>
 //
-//   - Custom 1 = switch-to:<startup local alias>, the profile the launcher
-//     started with (root, -p <name>, or -model <path>).
-//
-//   - Custom 2+ = switch-to:<other profile>, one per declared profile.
-//
-// Selecting a custom slot is the ONLY way to trigger a llama-server
-// restart; the prefix prevents background traffic from being mistaken for
-// an explicit choice.
+// Planner profiles (mode: "auto") are excluded from others: they execute
+// nothing themselves, and every slot they take pushes a real executor out
+// of the menu. They stay reachable via -p <name> and /model switch-to:<alias>.
 func buildDynamicMenu(cfg *config.Config) []ModelSlot {
 	current := cfg.Alias
 	if current == "" {
@@ -153,19 +150,17 @@ func buildDynamicMenu(cfg *config.Config) []ModelSlot {
 	primary := PrimaryModel(cfg)
 
 	var others []string
-	for a := range cfg.Profiles {
-		if !strings.EqualFold(a, current) {
-			others = append(others, a)
+	for a, pc := range cfg.Profiles {
+		if strings.EqualFold(a, current) {
+			continue
 		}
+		if pc != nil && pc.AutoMode() {
+			continue
+		}
+		others = append(others, a)
 	}
-	sort.Strings(others) // mini, coder, agent → sorted by alias
+	sort.Strings(others)
 
-	// Slots (fixed order in /model: Opus, Sonnet, Haiku, Fable):
-	//   Opus    = switch-to:<root>     → Default resolves here; "recommended" = primary
-	//   Sonnet  = switch-to:<other[0]> → first profile
-	//   Haiku   = bare primary         → --model pins here; background never swaps
-	//   Fable   = switch-to:<other[1]> → second profile
-	// Custom 1  = switch-to:<other[2]> → third profile
 	op := config.SwitchPrefix + current
 	so, fa, cu := "", "", ""
 	if len(others) > 0 {
@@ -179,19 +174,37 @@ func buildDynamicMenu(cfg *config.Config) []ModelSlot {
 	}
 
 	slots := []ModelSlot{
-		{Kind: SlotOpus, ModelValue: op, Filled: true}, // Default → primary
+		{Kind: SlotOpus, ModelValue: op, Filled: true},
 		{Kind: SlotSonnet, ModelValue: so, Filled: so != ""},
-		{Kind: SlotHaiku, ModelValue: primary, Filled: true}, // bare (safety)
+		{Kind: SlotHaiku, ModelValue: primary, Filled: true},
 		{Kind: SlotFable, ModelValue: fa, Filled: fa != ""},
 	}
 	if cu != "" {
+		alias := strings.TrimPrefix(cu, config.SwitchPrefix)
 		slots = append(slots, ModelSlot{
 			Kind: SlotCustom, CustomIndex: 1,
 			ModelValue:  cu,
-			Name:        strings.TrimPrefix(cu, config.SwitchPrefix),
-			Description: "Profile: " + strings.TrimPrefix(cu, config.SwitchPrefix),
+			Name:        alias,
+			Description: menuDescription(cfg, alias),
 			Filled:      true,
 		})
 	}
 	return slots
+}
+
+// menuDescription берёт описание профиля из конфиг-файла, если оно есть,
+// иначе подставляет нейтральное "Profile: <alias>". Строка описания в
+// /model однострочная, поэтому переводы строк схлопываются, а длинный
+// текст обрезается.
+func menuDescription(cfg *config.Config, alias string) string {
+	const cap = 120
+	d := strings.TrimSpace(cfg.ProfileDescriptions[alias])
+	if d == "" {
+		return "Profile: " + alias
+	}
+	d = strings.Join(strings.Fields(d), " ")
+	if r := []rune(d); len(r) > cap {
+		return string(r[:cap]) + "…"
+	}
+	return d
 }

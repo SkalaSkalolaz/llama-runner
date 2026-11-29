@@ -6,6 +6,32 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 )
 
+func TestBuildModelMenu_Dynamic_SkipsPlannerProfiles(t *testing.T) {
+	cfg := &config.Config{
+		Alias: "root",
+		Profiles: map[string]*config.Config{
+			"root":   {Alias: "root"},
+			"auto":   {Alias: "auto", Mode: config.ModeAuto},
+			"author": {Alias: "author"},
+			"coder":  {Alias: "coder"},
+			"deep":   {Alias: "deep"},
+		},
+	}
+	slots := BuildModelMenu(cfg)
+	for _, s := range slots {
+		if s.ModelValue == config.SwitchPrefix+"auto" {
+			t.Errorf("planner occupies a menu slot: %+v", s)
+		}
+	}
+	if len(slots) != 5 {
+		t.Fatalf("len = %d, want 5", len(slots))
+	}
+	// После фильтра others = [author coder deep] → deep на Custom 1.
+	if got, want := slots[4].ModelValue, config.SwitchPrefix+"deep"; got != want {
+		t.Errorf("Custom1 = %q, want %q", got, want)
+	}
+}
+
 func TestBuildModelMenu_Dynamic_LocalOnly(t *testing.T) {
 	cfg := &config.Config{
 		Alias: "glm-4.7-flash",

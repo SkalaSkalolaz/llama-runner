@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
@@ -39,6 +40,21 @@ func PrintClaudeDiagnostics(stdout io.Writer, cfg *config.Config, claudePath, wo
 				break
 			}
 		}
+	}
+	// Кастомные слоты с суффиксом (_NAME, _DESCRIPTION, _2, _2_NAME, …)
+	// в список выше не входят: их состав зависит от каталога. Без этого
+	// прохода -v показывает лишь часть меню и расходится с тем, что
+	// реально получил дочерний процесс.
+	var extra []string
+	for _, kv := range claudeEnv {
+		k, _, ok := strings.Cut(kv, "=")
+		if ok && strings.HasPrefix(k, "ANTHROPIC_CUSTOM_MODEL_OPTION_") {
+			extra = append(extra, kv)
+		}
+	}
+	sort.Strings(extra)
+	for _, kv := range extra {
+		fmt.Fprintf(stdout, "  %s\n", kv)
 	}
 	fmt.Fprintln(stdout)
 }
