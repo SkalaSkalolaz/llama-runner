@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/SkalaSkalolaz/llama-runner/master/i
 
 С параметрами:
 ```sh
-curl -fsSL .../install.sh | sh -s -- --version v1.9.0 --with-agents --with-default-model
+curl -fsSL .../install.sh | sh -s -- --version v1.11.5 --with-agents --with-default-model
 ```
 
 Installer помещает бинарь в `~/.local/bin/`, создаёт конфиг-директории,

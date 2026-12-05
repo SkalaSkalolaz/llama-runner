@@ -34,6 +34,12 @@ type ServerPaths struct {
 // (-ngl, --temp, --top-p, cache types, --fit, -lv, reasoning controls,
 // speculative-decoding knobs) when non-empty. Values are passed through
 // verbatim — validation happens earlier in ValidateConfig.
+//
+// The model's GGUF header is inspected for a pre-tokenizer the installed
+// llama.cpp may not know (compat.go); a known compatible fallback is appended
+// as --override-kv unless the user already set tokenizer.ggml.pre via
+// cfg.OverrideKV. Unreadable/non-GGUF models add nothing, so synthetic paths
+// (tests, -doctor with a missing model) keep the previous command line.
 func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 	args := []string{
 		"-m", paths.Model,
@@ -104,6 +110,10 @@ func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 	if paths.Template != "" {
 		args = append(args, "--chat-template-file", paths.Template)
 	}
+	// Metadata overrides: explicit config entries first, then the automatic
+	// per-model compatibility fix (Qwen4 pre-tokenizer). Appended last so the
+	// command line for every other model stays byte-identical.
+	args = append(args, modelCompatArgs(paths.Model, cfg.OverrideKV)...)
 	return args
 }
 

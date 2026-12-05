@@ -43,6 +43,11 @@ type Config struct {
 	FitMode      string
 	LogVerbosity string
 
+	// OverrideKV carries raw llama.cpp --override-kv entries
+	// ("key=type:value"), emitted verbatim at the end of the server args.
+	// An entry for tokenizer.ggml.pre suppresses the automatic Qwen4
+	// compatibility fallback (see cli.BuildServerArgs / compat.go).
+	OverrideKV []string
 	// Reasoning depth control for llama-server
 	Reasoning       string
 	ReasoningBudget string

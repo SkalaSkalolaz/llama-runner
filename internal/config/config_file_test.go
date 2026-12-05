@@ -119,4 +119,30 @@ func TestApplyFileConfig_MaxRetries(t *testing.T) {
 	}
 }
 
+func TestApplyFileConfig_OverrideKV(t *testing.T) {
+	// nil must not overwrite.
+	cfg := DefaultConfig()
+	if err := ApplyFileConfig(cfg, FileConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OverrideKV != nil {
+		t.Errorf("nil field clobbered: %v", cfg.OverrideKV)
+	}
+	// non-nil applies.
+	kv := []string{"tokenizer.ggml.pre=str:qwen35"}
+	if err := ApplyFileConfig(cfg, FileConfig{OverrideKV: kv}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.OverrideKV) != 1 || cfg.OverrideKV[0] != kv[0] {
+		t.Errorf("OverrideKV = %v, want %v", cfg.OverrideKV, kv)
+	}
+	// explicit empty clears an inherited list (profile semantics).
+	if err := ApplyFileConfig(cfg, FileConfig{OverrideKV: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OverrideKV == nil || len(cfg.OverrideKV) != 0 {
+		t.Errorf("empty slice must clear, got %v", cfg.OverrideKV)
+	}
+}
+
 func intPtr(i int) *int { return &i }

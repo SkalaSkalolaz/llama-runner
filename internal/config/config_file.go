@@ -100,9 +100,11 @@ type FileConfig struct {
 	CacheTypeV   *string `json:"cacheTypeV,omitempty"`
 	FitMode      *string `json:"fit,omitempty"`
 	LogVerbosity *string `json:"logVerbosity,omitempty"`
-
-	Reasoning       *string `json:"reasoning,omitempty"`
-	ReasoningBudget *string `json:"reasoningBudget,omitempty"`
+	// OverrideKV: nil = absent (inherit); a non-nil slice — even empty — is
+	// an explicit value, so a profile can clear the root's overrides.
+	OverrideKV      []string `json:"overrideKV,omitempty"`
+	Reasoning       *string  `json:"reasoning,omitempty"`
+	ReasoningBudget *string  `json:"reasoningBudget,omitempty"`
 
 	// Speculative
 	SpecType       *string `json:"specType,omitempty"`
@@ -205,7 +207,9 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	set(&cfg.CacheTypeV, fc.CacheTypeV)
 	set(&cfg.FitMode, fc.FitMode)
 	set(&cfg.LogVerbosity, fc.LogVerbosity)
-
+	if fc.OverrideKV != nil {
+		cfg.OverrideKV = fc.OverrideKV
+	}
 	set(&cfg.Reasoning, fc.Reasoning)
 	set(&cfg.ReasoningBudget, fc.ReasoningBudget)
 
