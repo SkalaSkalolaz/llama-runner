@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.11.5
+
+### Added
+- **OverrideKV config field** — new `OverrideKV` field in the config file
+  (`internal/config/config.go`) allowing runtime KV overrides for llama-server.
+- **GGUF parser** (`internal/gguf`) — a standalone GGUF metadata reader
+  (`internal/gguf/gguf.go`) with full test coverage (`gguf_test.go`),
+  supporting the new OverrideKV mechanism.
+- **CLI compat helpers** (`internal/cli/compat.go`) — new compatibility
+  layer (`compat_test.go`) bridging old and new config formats.
+
+### Changed
+- Version bumped to `v1.11.5` in `cmd/llama-runner/main.go`, `README.md`,
+  `README_RU.md`.
+
 ## v1.11.4
 
 ### Fixed
