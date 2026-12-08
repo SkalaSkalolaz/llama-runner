@@ -208,8 +208,10 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.BoolVar(&cfg.RepoMap, "repo-map", cfg.RepoMap, i18n.T(i18n.MsgFlagRepoMap))
 	fs.BoolVar(&cfg.Preflight, "preflight", cfg.Preflight, i18n.T(i18n.MsgFlagPreflight))
 
-	// Router mode: launch llama-server without -m, route by model field.
-	fs.BoolVar(&cfg.RouterMode, "router", cfg.RouterMode, i18n.T(i18n.MsgFlagRouter))
+	// Model switching: hot swap (router mode) is the default; -restart opts
+	// into the legacy full-server-restart behaviour. The tuning flags below
+	// configure the built-in model manager used by the default hot-swap path.
+	fs.BoolVar(&cfg.RestartMode, "restart", cfg.RestartMode, i18n.T(i18n.MsgFlagRestart))
 	fs.StringVar(&cfg.ModelsMax, "models-max", cfg.ModelsMax, i18n.T(i18n.MsgFlagModelsMax))
 	fs.StringVar(&cfg.ModelsMemMargin, "models-memory-margin", cfg.ModelsMemMargin, i18n.T(i18n.MsgFlagModelsMemMargin))
 	fs.BoolVar(&cfg.ModelsAutoload, "models-autoload", cfg.ModelsAutoload, i18n.T(i18n.MsgFlagModelsAutoload))
@@ -376,5 +378,13 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			}
 		}
 	}
+	// Derive the switching mechanism. Hot swap (RouterMode) is the default,
+	// but it only makes sense when there is a catalog of models to switch
+	// between: without a profiles section there is nothing to route to, so
+	// the launcher falls back to the single-model path (the legacy behaviour)
+	// instead of failing. -restart always selects the single-model path.
+	// Done here, once, after the catalog is built, so every downstream reader
+	// (run, proxy, validate) sees a consistent RouterMode.
+	cfg.RouterMode = !cfg.RestartMode && len(cfg.Profiles) > 0
 	return cfg, nil
 }

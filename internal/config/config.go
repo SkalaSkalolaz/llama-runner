@@ -143,10 +143,17 @@ type Config struct {
 	// MaxRetries is the per-run limit of retries for a single step (0 = disabled).
 	MaxRetries int
 
-	// Router mode (opt-in, -router): llama-server runs without -m and routes
-	// requests by the model field; these tune the built-in model manager.
-	// RouterMode requires a non-empty Profiles catalog (there must be models
-	// to route to). All string fields are passed verbatim to llama-server.
+	// Model-switching mode. Two mechanisms exist:
+	//   - hot swap (RouterMode, the DEFAULT): llama-server runs without -m
+	//     and routes requests by the model field; switching rewrites the
+	//     field, no process restart. These tune the built-in model manager.
+	//   - restart (-restart): llama-server runs with -m and a model change
+	//     fully restarts the process (the legacy behaviour).
+	// RestartMode is the user's explicit opt-in (-restart); RouterMode is
+	// derived as !RestartMode after parse and is what the rest of the code
+	// reads. Both require a non-empty Profiles catalog (there must be models
+	// to switch between). All string fields are passed verbatim to llama-server.
+	RestartMode     bool
 	RouterMode      bool
 	ModelsMax       string
 	ModelsMemMargin string
@@ -154,7 +161,8 @@ type Config struct {
 	ModelsDir       string
 	SleepIdle       string
 	// SwitchTool exposes the MCP switch_model tool so the active LLM can
-	// switch models without the /model menu (phase 5). Implies RouterMode.
+	// switch models without the /model menu. It drives the hot-swap path, so
+	// it is incompatible with -restart (rejected in ValidateConfig).
 	SwitchTool bool
 
 	// Derived — not settable by the user; filled in after parse/validate.

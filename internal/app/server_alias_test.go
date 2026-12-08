@@ -86,14 +86,16 @@ func TestRun_ServerMode_UsesAliasDerivedFromCLIModel(t *testing.T) {
 
 func TestRun_ServerMode_ProfileAliasPreserved(t *testing.T) {
 	// -p coder without a CLI -model: the profile is self-contained, so its
-	// own alias survives into --alias.
+	// own alias survives into --alias. Hot swap is now the default when a
+	// profiles catalog exists, so -restart is required to exercise the
+	// single-model path where --alias is passed on the command line.
 	cfgDir := t.TempDir()
 	cfgPath := filepath.Join(cfgDir, "config.json")
 	content := `{"profiles": {"coder": {"alias": "qwen3.8-coder"}}}`
 	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	args, errText := serverRun(t, []string{"-config", cfgPath, "-server", "-p", "coder"})
+	args, errText := serverRun(t, []string{"-config", cfgPath, "-server", "-restart", "-p", "coder"})
 	if !strings.Contains(strings.Join(args, " "), "--alias qwen3.8-coder") {
 		t.Errorf("--alias qwen3.8-coder missing from: %s (stderr=%s)",
 			strings.Join(args, " "), errText)
@@ -164,14 +166,16 @@ func TestRun_ServerMode_ResetsParallelOnCLIModel(t *testing.T) {
 
 func TestRun_ServerMode_ProfileParallelApplies(t *testing.T) {
 	// Positive case through Run: a profile's parallel reaches --parallel
-	// in the launched command.
+	// in the launched command. Hot swap is the default when a profiles
+	// catalog exists, so -restart selects the single-model path where
+	// --parallel is passed on the command line.
 	home := serverHomeWithConfig(t,
 		`{"profiles": {"coder": {"parallel": "8"}}}`)
 
 	var out, errb bytes.Buffer
 	log := &argLog{}
 	code := Run(
-		[]string{"-config", filepath.Join(home, "config.json"), "-server", "-p", "coder"},
+		[]string{"-config", filepath.Join(home, "config.json"), "-server", "-restart", "-p", "coder"},
 		&out, &errb, recordingRunner{log: log}, "1.5.3-test")
 	if code != 0 {
 		t.Fatalf("Run = %d, want 0 (stderr=%s)", code, errb.String())

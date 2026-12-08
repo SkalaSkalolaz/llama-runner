@@ -118,6 +118,13 @@ func ValidateConfig(cfg *config.Config) error {
 	if cfg.RouterMode && len(cfg.Profiles) == 0 {
 		return i18n.Errorv(i18n.MsgErrRouterNoProfiles)
 	}
+	// -switch-tool drives the hot-swap path (MCP switch_model → proxy
+	// /internal/switch → rewrite the model field). In -restart mode there is
+	// no router state to switch, so the combination is rejected outright
+	// rather than silently doing nothing.
+	if cfg.SwitchTool && cfg.RestartMode {
+		return i18n.Errorv(i18n.MsgErrSwitchToolRestart)
+	}
 	return nil
 }
 

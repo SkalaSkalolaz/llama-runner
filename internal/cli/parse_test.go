@@ -266,3 +266,102 @@ func TestParseFlags_MaxRetries(t *testing.T) {
 		t.Errorf("MaxRetries = %d, want 5", cfg.MaxRetries)
 	}
 }
+
+// TestParseFlags_RestartModeDerivation checks the model-switching contract:
+// hot swap (RouterMode) is the default when a profiles catalog exists,
+// -restart opts into the legacy full-restart behaviour, and without a
+// profiles catalog the launcher falls back to the single-model path
+// (RouterMode=false) instead of failing.
+func TestParseFlags_RestartModeDerivation(t *testing.T) {
+	// No profiles → single-model fallback (legacy behaviour), even without -restart.
+	t.Run("no profiles falls back to single-model", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		var buf bytes.Buffer
+		cfg, err := ParseFlags([]string{}, &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.RestartMode {
+			t.Error("RestartMode should default to false")
+		}
+		if cfg.RouterMode {
+			t.Error("RouterMode should be false without a profiles catalog (single-model fallback)")
+		}
+	})
+
+	// With profiles → hot swap is the default.
+	t.Run("with profiles hot swap is the default", func(t *testing.T) {
+		dir := t.TempDir()
+		cfgPath := filepath.Join(dir, "config.json")
+		content := `{"profiles": {"coder": {"alias": "qwen3.8-coder"}}}`
+		if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		cfg, err := ParseFlagsWithHome([]string{"-config", cfgPath}, &buf, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.RestartMode {
+			t.Error("RestartMode should default to false")
+		}
+		if !cfg.RouterMode {
+			t.Error("RouterMode should default to true when a profiles catalog exists (hot swap is the default)")
+		}
+	})
+
+	// With profiles + -restart → restart mode, router off.
+	t.Run("with profiles and -restart selects restart mode", func(t *testing.T) {
+		dir := t.TempDir()
+		cfgPath := filepath.Join(dir, "config.json")
+		content := `{"profiles": {"coder": {"alias": "qwen3.8-coder"}}}`
+		if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		cfg, err := ParseFlagsWithHome([]string{"-config", cfgPath, "-restart"}, &buf, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.RestartMode {
+			t.Error("RestartMode should be true with -restart")
+		}
+		if cfg.RouterMode {
+			t.Error("RouterMode should be false with -restart")
+		}
+	})
+}
+
+// TestParseFlags_SwitchToolRestartConflict checks that -switch-tool together
+// with -restart is rejected by validation: the MCP switch_model tool drives
+// the hot-swap path, which -restart disables.
+func TestParseFlags_SwitchToolRestartConflict(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var buf bytes.Buffer
+
+	// -switch-tool alone is valid (hot swap is the default). RouterMode
+	// requires a non-empty profiles catalog, so supply one.
+	cfg, err := ParseFlags([]string{"-switch-tool"}, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SwitchTool {
+		t.Error("SwitchTool should be true with -switch-tool")
+	}
+	cfg.Profiles = map[string]*config.Config{"m": {}}
+	if err := ValidateConfig(cfg); err != nil {
+		t.Errorf("-switch-tool alone should validate, got %v", err)
+	}
+
+	// -switch-tool + -restart must fail validation.
+	cfg, err = ParseFlags([]string{"-switch-tool", "-restart"}, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SwitchTool || !cfg.RestartMode {
+		t.Fatalf("flags not applied: SwitchTool=%v RestartMode=%v", cfg.SwitchTool, cfg.RestartMode)
+	}
+	if err := ValidateConfig(cfg); err == nil {
+		t.Error("-switch-tool + -restart should fail validation")
+	}
+}

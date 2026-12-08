@@ -4,37 +4,54 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
-## Unreleased
+## v1.12.0
 
 ### Added
-- **Router-mode** (`-router`) — experimental mode where llama-server runs
-  without `-m` and routes requests by the `model` field in the request body.
-  Model switching happens via INI preset reload, no process restart.
+- **Hot-swap model switching (default)** — llama-server runs without `-m` and
+  routes requests by the `model` field in the request body. Model switching
+  happens via INI preset reload, no process restart.
   - New package `internal/routerpreset` generates INI presets from the
     `profiles` config section.
   - New package `internal/mcpswitch` implements a minimal MCP HTTP server
     exposing the `switch_model` tool for automatic model switching by the LLM.
   - Proxy tracks active model and rewrites the `model` field on every request.
   - New endpoint `POST /internal/switch` for MCP tool integration.
-  - New CLI flags: `-router`, `-models-max`, `-models-memory-margin`,
-    `-models-autoload`, `-models-dir`, `-sleep-idle-seconds`, `-switch-tool`.
-  - New config fields: `routerMode`, `modelsMax`, `modelsMemoryMargin`,
-    `modelsAutoload`, `modelsDir`, `sleepIdleSeconds`, `switchTool`.
+  - New CLI flags: `-restart` (opt into full server restart on model change),
+    `-models-max`, `-models-memory-margin`, `-models-autoload`, `-models-dir`,
+    `-sleep-idle-seconds`, `-switch-tool`.
+  - New config fields: `modelsMax`, `modelsMemoryMargin`, `modelsAutoload`,
+    `modelsDir`, `sleepIdleSeconds`, `switchTool`.
 - **WriteMCPConfigMulti** (`internal/proc/mcp.go`) — supports registering
   multiple MCP servers (search + switch) in the Claude Code config.
+- **Validation: `-switch-tool` + `-restart` conflict** — the MCP `switch_model`
+  tool requires hot-swap mode, so combining it with `-restart` is rejected with
+  a clear error message.
 
 ### Changed
-- `internal/app/run.go` — router-mode branch generates INI preset, resolves
-  server binary path, and optionally starts the MCP switch server.
-- `internal/proxy/proxy.go` — router-mode state initialization and
+- **BREAKING: `-router` flag removed** — hot-swap is now the default behaviour
+  when a `profiles` section exists in the config file. The `-router` flag is no
+  longer needed and has been removed completely. Use `-restart` to opt into the
+  legacy full-server-restart behaviour.
+- **RouterMode derivation is now conditional** — hot-swap (RouterMode) is
+  enabled by default only when a `profiles` catalog exists. Without profiles,
+  the launcher falls back to the single-model path (legacy behaviour) instead
+  of failing.
+- `internal/app/run.go` — the default launch path generates an INI preset,
+  resolves server binary path, and optionally starts the MCP switch server;
+  `-restart` selects the legacy single-model path.
+- `internal/proxy/proxy.go` — router-state initialization and
   `/internal/switch` route.
 - `internal/proxy/handlers.go` — router-mode request handling with model
   field rewriting.
+- **Documentation updates** — README files and `examples/config.example.json`
+  updated to reflect hot-swap as the default, removed stale `routerMode` field
+  from config examples, corrected `modelsMax` default to `1` (one model in
+  memory at a time), removed confusing `-v` flag from launch examples.
 
 ### Fixed
-- Router-mode now correctly resolves the server binary path (tilde expansion
+- Hot-swap now correctly resolves the server binary path (tilde expansion
   and absolute path) before launching llama-server.
-- Router-mode: `modelsAutoload` now defaults to `true` (matching llama.cpp's
+- Hot-swap: `modelsAutoload` now defaults to `true` (matching llama.cpp's
   own default and the documented behavior), so models are loaded on demand
   instead of every request failing with `400 model is not loaded`. When
   autoload is explicitly disabled, the proxy adds `autoload=true` to the

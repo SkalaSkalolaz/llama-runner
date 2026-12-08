@@ -114,15 +114,17 @@ Claude Code:
   -proxy-token string  токен для проверки входящих запросов прокси (пусто — без проверки)
   -proxy-allow-remote  разрешить не-loopback -proxy-addr без предупреждения
 
-Router-mode (переключение моделей без перезапуска):
-  -router              включить router-mode: llama-server без -m,
-                       маршрутизация по полю model, переключение через INI
+Переключение моделей (по умолчанию — горячая замена без перезапуска):
+  -restart              переключение через полный перезапуск llama-server
+                       (по умолчанию llama-server без -m, маршрутизация по
+                       полю model, горячая замена через INI-пресет)
   -models-max string   макс. моделей в памяти (LRU eviction)
   -models-memory-margin string  резерв памяти для загрузки моделей
   -models-autoload     автозагрузка моделей при первом запросе (по умолчанию true)
   -models-dir string   директория INI-пресетов (вместо --models-preset)
   -sleep-idle-seconds string  засыпание через N секунд простоя
   -switch-tool         включить MCP-инструмент switch_model для LLM
+                       (только с горячей заменой, несовместим с -restart)
 
 Конфиг:
   -config string       путь к конфиг-файлу (по умолчанию
@@ -186,11 +188,14 @@ Router-mode (переключение моделей без перезапуск
   # Диагностика без запуска процессов
   llama-runner -doctor
 
-  # Router-mode: переключение моделей без перезапуска
-  llama-runner -router -v
+  # Горячая замена моделей (поведение по умолчанию)
+  llama-runner
 
-  # Router-mode с MCP-инструментом switch_model для управления от LLM
-  llama-runner -router -switch-tool -v
+  # Горячая замена + MCP-инструмент switch_model для управления от LLM
+  llama-runner -switch-tool
+
+  # Переключение моделей через полный перезапуск llama-server
+  llama-runner -restart
 
   # Обновить llama.cpp
   llama-runner -update -cuda-arch 61
@@ -293,15 +298,17 @@ Claude Code:
   -proxy-token string  proxy auth token for incoming requests (empty = no check)
   -proxy-allow-remote  allow non-loopback -proxy-addr without warning
 
-Router-mode (model switching without restart):
-  -router              enable router-mode: llama-server runs without -m,
-                       routes requests by model field, switches via INI preset
+Model switching (default: hot swap without restart):
+  -restart              switch models by fully restarting llama-server
+                       (by default llama-server runs without -m, routes by
+                       model field, hot swap via INI preset)
   -models-max string   max models in memory (LRU eviction)
   -models-memory-margin string  memory margin for model loading
   -models-autoload     auto-load models on first request (default true)
   -models-dir string   directory of INI presets (instead of --models-preset)
   -sleep-idle-seconds string  sleep after N seconds idle
   -switch-tool         enable MCP tool switch_model for LLM-driven switching
+                       (hot swap only, incompatible with -restart)
 
 Config:
   -config string       config file path (default
@@ -365,11 +372,14 @@ Examples:
   # Diagnose without starting processes
   llama-runner -doctor
 
-  # Router-mode: model switching without restart
-  llama-runner -router -v
+  # Hot swap model switching (default behaviour)
+  llama-runner
 
-  # Router-mode with MCP switch_model tool for LLM-driven switching
-  llama-runner -router -switch-tool -v
+  # Hot swap + MCP switch_model tool for LLM-driven switching
+  llama-runner -switch-tool
+
+  # Switch models by fully restarting llama-server
+  llama-runner -restart
 
   # Update llama.cpp
   llama-runner -update -cuda-arch 61

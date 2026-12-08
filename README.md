@@ -114,8 +114,8 @@ go build -o llama-runner ./cmd/llama-runner
 | `-preflight` | `false` | Check plan before execution |
 | `-doctor` | | Diagnostics only |
 | `-update` | | Update llama.cpp and exit |
-| `-router` | `false` | Router-mode: model switching without restart |
-| `-models-max` | | Max models in memory (LRU) |
+| `-restart` | `false` | Switch models by fully restarting llama-server (default: hot swap) |
+| `-models-max` | `1` | Max models in memory (LRU) |
 | `-models-memory-margin` | | Memory margin for models |
 | `-models-autoload` | `true` | Auto-load models on first request |
 | `-models-dir` | | Directory of INI presets (instead of `--models-preset`) |
@@ -153,8 +153,7 @@ Priority: `-key` flag → `LLAMA_RUNNER_OPENAI_KEY` → `OPENAI_API_KEY` →
   "port": "8080",
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
-  "routerMode": false,
-  "modelsMax": "2",
+  "modelsMax": "1",
   "modelsAutoload": true,
   "switchTool": false,
   "profiles": {
@@ -210,11 +209,12 @@ the plan with hot-swapping between models.
 - `-stream-output` — live step output to terminal
 - `-resume` — continue last run from journal
 
-## Router-Mode (Model Switching Without Restart)
+## Model Switching (Hot Swap by Default)
 
-Experimental mode: llama-server runs without `-m` and routes requests by the
+By default llama-server runs without `-m` and routes requests by the
 `model` field in the request body. Model switching happens via INI preset
-reload, no process restart.
+reload, no process restart. Use `-restart` to opt into the legacy behaviour
+where a model change fully restarts llama-server.
 
 **Requirements:**
 - llama-server with `--models-preset` support (llama.cpp 1.1.0-dev+)
@@ -222,7 +222,7 @@ reload, no process restart.
 
 **Launch:**
 ```bash
-./llama-runner -router -v
+./llama-runner
 ```
 
 **How it works:**
@@ -239,9 +239,10 @@ reload, no process restart.
 
 **MCP tool `switch_model`:**
 ```bash
-./llama-runner -router -switch-tool
+./llama-runner -switch-tool
 ```
 Allows the LLM to switch models automatically via MCP tool call.
+Incompatible with `-restart` (rejected by validation).
 
 ## Auto-Download Models
 

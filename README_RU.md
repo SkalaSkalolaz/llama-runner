@@ -116,8 +116,8 @@ go build -o llama-runner ./cmd/llama-runner
 | `-preflight` | `false` | Проверка плана до исполнения |
 | `-doctor` | | Только диагностика |
 | `-update` | | Обновить llama.cpp и выйти |
-| `-router` | `false` | Router-mode: переключение моделей без перезапуска |
-| `-models-max` | | Макс. моделей в памяти (LRU) |
+| `-restart` | `false` | Переключение моделей через полный перезапуск llama-server (по умолчанию — горячая замена) |
+| `-models-max` | `1` | Макс. моделей в памяти (LRU) |
 | `-models-memory-margin` | | Резерв памяти для моделей |
 | `-models-autoload` | `true` | Автозагрузка моделей при первом запросе |
 | `-models-dir` | | Директория INI-пресетов (вместо `--models-preset`) |
@@ -156,8 +156,7 @@ OpenAI-совместимым API:
   "port": "8080",
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
-  "routerMode": false,
-  "modelsMax": "2",
+  "modelsMax": "1",
   "modelsAutoload": true,
   "switchTool": false,
   "profiles": {
@@ -213,11 +212,12 @@ OpenAI-совместимым API:
 - `-stream-output` — живой вывод шагов в терминал
 - `-resume` — продолжение последнего прогона из журнала
 
-## Router-mode (переключение моделей без перезапуска)
+## Переключение моделей (по умолчанию — горячая замена)
 
-Экспериментальный режим: llama-server запускается без `-m` и маршрутизирует
-запросы по полю `model` в теле. Переключение моделей происходит через
-перезагрузку INI-пресета, без остановки процесса.
+По умолчанию llama-server запускается без `-m` и маршрутизирует запросы по
+полю `model` в теле. Переключение моделей происходит через перезагрузку
+INI-пресета, без остановки процесса. Ключ `-restart` включает прежнее
+поведение: смена модели полностью перезапускает llama-server.
 
 **Требования:**
 - llama-server с поддержкой `--models-preset` (llama.cpp 1.1.0-dev+)
@@ -225,7 +225,7 @@ OpenAI-совместимым API:
 
 **Запуск:**
 ```bash
-./llama-runner -router -v
+./llama-runner
 ```
 
 **Как это работает:**
@@ -242,9 +242,10 @@ OpenAI-совместимым API:
 
 **MCP-инструмент `switch_model`:**
 ```bash
-./llama-runner -router -switch-tool
+./llama-runner -switch-tool
 ```
 Позволяет LLM переключать модели автоматически через MCP tool call.
+Несовместим с `-restart` (отклоняется валидацией).
 
 ## Автозагрузка моделей
 
