@@ -34,6 +34,11 @@ versioning follows [SemVer](https://semver.org/).
 ### Fixed
 - Router-mode now correctly resolves the server binary path (tilde expansion
   and absolute path) before launching llama-server.
+- Router-mode: `modelsAutoload` now defaults to `true` (matching llama.cpp's
+  own default and the documented behavior), so models are loaded on demand
+  instead of every request failing with `400 model is not loaded`. When
+  autoload is explicitly disabled, the proxy adds `autoload=true` to the
+  upstream request so switching still loads the target model.
 
 ## v1.11.5
 

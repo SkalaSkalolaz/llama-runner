@@ -338,3 +338,29 @@ func TestContextTokensPerSlot(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildRouterArgs_AutoloadFlag(t *testing.T) {
+	has := func(args []string, flag string) bool {
+		for _, a := range args {
+			if a == flag {
+				return true
+			}
+		}
+		return false
+	}
+
+	on := config.Config{Host: "127.0.0.1", Port: "8080", Tools: "all", ModelsAutoload: true}
+	args := BuildRouterArgs(&on, "/tmp/preset.ini")
+	if !has(args, "--models-autoload") || has(args, "--no-models-autoload") {
+		t.Errorf("ModelsAutoload=true: got %v, want --models-autoload", args)
+	}
+	if !has(args, "--models-preset") {
+		t.Errorf("preset flag missing: %v", args)
+	}
+
+	off := config.Config{Host: "127.0.0.1", Port: "8080", Tools: "all", ModelsAutoload: false}
+	args = BuildRouterArgs(&off, "/tmp/preset.ini")
+	if !has(args, "--no-models-autoload") || has(args, "--models-autoload") {
+		t.Errorf("ModelsAutoload=false: got %v, want --no-models-autoload", args)
+	}
+}

@@ -52,6 +52,15 @@ func DefaultConfig() *Config {
 		McpAddr:              "127.0.0.1:8090",
 		ProxyAddr:            "127.0.0.1:8082",
 		OpenAIPath:           "/chat/completions",
+		// Router mode: load models on demand by default, matching llama.cpp's
+		// own default and the documented behavior (usage.go, README).
+		ModelsAutoload: true,
+		// Router mode: the launcher's contract is ONE model in memory at a time
+		// (see internal/orchestrator package doc). llama.cpp's own default is 4,
+		// which keeps the previous model resident and makes the next child spawn
+		// with almost no free VRAM — --fit then strips its GPU layers or the load
+		// fails outright. Pin 1 so the router evicts BEFORE spawning.
+		ModelsMax: "1",
 	}
 }
 

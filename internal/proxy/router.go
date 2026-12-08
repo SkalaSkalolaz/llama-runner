@@ -13,9 +13,36 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 )
 
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// REQUIRED: passthrough flushes SSE via http.NewResponseController, which
+// only finds the underlying Flusher through Unwrap. Without this method
+// streaming breaks.
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+func (s *statusRecorder) Write(p []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(p)
+}
+
 // handleMessagesRouter is the router-mode branch of handleMessages. It
 // rewrites the model field to the active model (resolving switch-to: prefixes)
 // and forwards to the router without any process restart.
+//
+// Exactly ONE upstream request per incoming request: the switch is resolved
+// locally, the body is rewritten, and only THEN is the request forwarded.
+// The active model is committed after a successful response, so a failed
+// load leaves the session on the model that still works.
 func (h *proxyHandler) handleMessagesRouter(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	body, err := io.ReadAll(r.Body)
@@ -41,29 +68,44 @@ func (h *proxyHandler) handleMessagesRouter(w http.ResponseWriter, r *http.Reque
 	model, _ := req["model"].(string)
 	model = strings.TrimSpace(model)
 
-	// Resolve switch-to: prefix and update active model.
+	// switchTarget is non-empty only for an explicit switch-to: request.
+	switchTarget := ""
 	if target, ok := strings.CutPrefix(model, config.SwitchPrefix); ok {
 		target = strings.TrimSpace(target)
 		if !h.routerModelInCatalog(target) {
-			convert.WriteAnthropicError(w, http.StatusBadRequest,
-				"invalid_request_error",
+			convert.WriteAnthropicError(w, http.StatusBadRequest, "invalid_request_error",
 				strings.TrimSuffix(i18n.TF(i18n.MsgErrUnknownProfile, target), "\n"))
 			return
 		}
-		h.setActiveModel(target)
-		h.logf(i18n.T(i18n.MsgSwapVerbose), h.getActiveModel(), target)
-		model = target
+		switchTarget, model = target, target
 	} else {
-		// Non-switch request: route to the currently active model.
 		model = h.getActiveModel()
 	}
 
-	// Rewrite the model field to the canonical name.
 	req["model"] = model
 	rewritten, _ := json.Marshal(req)
-
 	r.Body = io.NopCloser(bytes.NewReader(rewritten))
-	h.passthrough(w, r)
+
+	// When the server runs with --no-models-autoload, override the flag per
+	// request so llama-server loads the target model on demand.
+	if !h.cfg.ModelsAutoload {
+		q := r.URL.Query()
+		q.Set("autoload", "true")
+		r.URL.RawQuery = q.Encode()
+	}
+
+	if switchTarget == "" {
+		h.passthrough(w, r)
+		return
+	}
+
+	prev := h.getActiveModel()
+	rec := &statusRecorder{ResponseWriter: w}
+	h.passthrough(rec, r)
+	if rec.status == 0 || rec.status < 400 {
+		h.setActiveModel(switchTarget)
+		h.logf(i18n.T(i18n.MsgSwapVerbose), prev, switchTarget)
+	}
 }
 
 // handleInternalSwitch handles POST /internal/switch — the endpoint called

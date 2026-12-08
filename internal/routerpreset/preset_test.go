@@ -1,11 +1,32 @@
 package routerpreset
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 )
+
+func TestGenerate_AutoChatTemplateQwen(t *testing.T) {
+	home := t.TempDir()
+	tpl := filepath.Join(home, "qwen-fixed.jinja")
+	os.WriteFile(tpl, []byte("x"), 0o600)
+	profiles := map[string]*config.Config{
+		"qwen3.8-root": {
+			Model:        "~/GGUF/Qwen3.8-35B-A3B-Q4_K_M.gguf",
+			ChatTemplate: "auto", ChatTemplateFallback: "~/qwen-fixed.jinja",
+		},
+	}
+	out, err := Generate(profiles, nil, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "chat-template-file = "+tpl) {
+		t.Errorf("auto qwen template not resolved:\n%s", out)
+	}
+}
 
 func TestGenerate_EmptyProfiles(t *testing.T) {
 	_, err := Generate(nil, nil, "/home/test")

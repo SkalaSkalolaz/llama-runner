@@ -12,11 +12,17 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Host != "127.0.0.1" || cfg.Port != "8080" {
 		t.Errorf("host:port = %s:%s", cfg.Host, cfg.Port)
 	}
+	if cfg.ModelsMax != "1" {
+		t.Errorf("ModelsMax = %q, want \"1\" (router must evict before spawning)", cfg.ModelsMax)
+	}
 	if cfg.CtxSize != "65536" || cfg.BatchSize != "2048" || cfg.UbatchSize != "1024" {
 		t.Errorf("sizes = %s/%s/%s", cfg.CtxSize, cfg.BatchSize, cfg.UbatchSize)
 	}
 	if !cfg.Jinja {
 		t.Error("Jinja = false, want true")
+	}
+	if !cfg.ModelsAutoload {
+		t.Error("ModelsAutoload = false, want true (router mode must autoload by default)")
 	}
 	if cfg.ChatTemplate != "auto" || cfg.ChatTemplateFallback == "" {
 		t.Errorf("chatTemplate = %q, fallback = %q", cfg.ChatTemplate, cfg.ChatTemplateFallback)

@@ -6,15 +6,86 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 )
 
-// routerUpstream is a fake router that captures the model field from requests.
+// routerUpstream is a fake router that captures the model field and the raw
+// query string from requests.
 type routerUpstream struct {
 	srv      *httptest.Server
 	captured []string
+	queries  []string
+}
+
+func TestRouter_SwitchTo_OneUpstreamRequest(t *testing.T) {
+	var calls int32
+	var mu sync.Mutex
+	var bodies []string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+		if len(b) == 0 { // реальный роутер отклоняет пустое тело
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"type":"message"}`))
+	}))
+	defer up.Close()
+
+	h := &proxyHandler{
+		llamaServerURL: up.URL,
+		cfg:            &config.Config{RouterMode: true, Alias: "a", ModelsAutoload: true},
+		localClient:    up.Client(),
+	}
+	h.initRouterState([]string{"a", "b"})
+	w := httptest.NewRecorder()
+	h.handleMessages(w, httptest.NewRequest("POST", "/v1/messages",
+		strings.NewReader(`{"model":"switch-to:b","messages":[]}`)))
+
+	if n := atomic.LoadInt32(&calls); n != 1 {
+		t.Fatalf("upstream calls = %d, want exactly 1", n)
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("code = %d, body = %s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Contains(bodies[0], "switch-to:") || !strings.Contains(bodies[0], `"model":"b"`) {
+		t.Errorf("upstream body not rewritten: %s", bodies[0])
+	}
+	if h.getActiveModel() != "b" {
+		t.Errorf("active = %q, want b", h.getActiveModel())
+	}
+}
+
+func TestRouter_FailedSwitchKeepsActive(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":{"code":500,"message":"failed to load"}}`))
+	}))
+	defer up.Close()
+
+	h := &proxyHandler{
+		llamaServerURL: up.URL,
+		cfg:            &config.Config{RouterMode: true, Alias: "a", ModelsAutoload: true},
+		localClient:    up.Client(),
+	}
+	h.initRouterState([]string{"a", "b"})
+	w := httptest.NewRecorder()
+	h.handleMessages(w, httptest.NewRequest("POST", "/v1/messages",
+		strings.NewReader(`{"model":"switch-to:b","messages":[]}`)))
+
+	if h.getActiveModel() != "a" {
+		t.Errorf("active = %q, want a: a failed load must not break the session", h.getActiveModel())
+	}
 }
 
 func newRouterUpstream(t *testing.T) *routerUpstream {
@@ -27,6 +98,7 @@ func newRouterUpstream(t *testing.T) *routerUpstream {
 		if m, ok := req["model"].(string); ok {
 			ru.captured = append(ru.captured, m)
 		}
+		ru.queries = append(ru.queries, r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"type": "message", "model": req["model"]})
 	}))
@@ -195,5 +267,63 @@ func TestRouter_InternalSwitchRequiresPost(t *testing.T) {
 
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("code = %d, want 405", w.Code)
+	}
+}
+
+func TestRouter_AutoloadQueryWhenAutoloadDisabled(t *testing.T) {
+	up := newRouterUpstream(t)
+	h := &proxyHandler{
+		llamaServerURL: up.srv.URL,
+		cfg: &config.Config{
+			RouterMode:     true,
+			Alias:          "qwen4-coder",
+			ModelsAutoload: false, // server started with --no-models-autoload
+			Profiles:       map[string]*config.Config{"qwen4-coder": {}, "qwen4-deep": {}},
+		},
+		localClient: up.srv.Client(),
+	}
+	h.initRouterState([]string{"qwen4-coder", "qwen4-deep"})
+
+	w := httptest.NewRecorder()
+	h.handleMessages(w, httptest.NewRequest("POST", "/v1/messages",
+		strings.NewReader(`{"model":"switch-to:qwen4-deep","messages":[]}`)))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("code = %d, body = %s", w.Code, w.Body.String())
+	}
+	if len(up.queries) == 0 {
+		t.Fatal("upstream was not reached")
+	}
+	if !strings.Contains(up.queries[0], "autoload=true") {
+		t.Errorf("query = %q, want autoload=true", up.queries[0])
+	}
+}
+
+func TestRouter_NoAutoloadQueryWhenAutoloadEnabled(t *testing.T) {
+	up := newRouterUpstream(t)
+	h := &proxyHandler{
+		llamaServerURL: up.srv.URL,
+		cfg: &config.Config{
+			RouterMode:     true,
+			Alias:          "qwen4-coder",
+			ModelsAutoload: true, // default: server started with --models-autoload
+			Profiles:       map[string]*config.Config{"qwen4-coder": {}, "qwen4-deep": {}},
+		},
+		localClient: up.srv.Client(),
+	}
+	h.initRouterState([]string{"qwen4-coder", "qwen4-deep"})
+
+	w := httptest.NewRecorder()
+	h.handleMessages(w, httptest.NewRequest("POST", "/v1/messages",
+		strings.NewReader(`{"model":"switch-to:qwen4-deep","messages":[]}`)))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("code = %d, body = %s", w.Code, w.Body.String())
+	}
+	if len(up.queries) == 0 {
+		t.Fatal("upstream was not reached")
+	}
+	if strings.Contains(up.queries[0], "autoload") {
+		t.Errorf("query = %q, want no autoload param", up.queries[0])
 	}
 }

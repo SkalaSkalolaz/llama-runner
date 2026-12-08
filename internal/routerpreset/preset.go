@@ -7,10 +7,12 @@ package routerpreset
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 )
 
@@ -79,11 +81,17 @@ func Generate(profiles map[string]*config.Config, root *config.Config, home stri
 		}
 		writeKV(&b, "tools", pc.Tools)
 
-		// Chat template: only when explicitly set (not "auto").
-		if pc.ChatTemplate != "" && pc.ChatTemplate != "auto" {
-			tmplPath, err := resolveAbsPath(pc.ChatTemplate, home)
-			if err == nil {
-				fmt.Fprintf(&b, "chat-template-file = %s\n", tmplPath)
+		// Chat template: resolve "auto" exactly like single-model mode
+		// (cli.ResolveChatTemplate). For a Qwen model the fixed fallback template
+		// is selected; otherwise the GGUF-embedded one is used. Without this,
+		// router-mode children use the broken embedded Qwen template and Claude
+		// Code's mid-conversation system messages trigger
+		// "Jinja Exception: System message must be at the beginning" (HTTP 500).
+		if raw := cli.ResolveChatTemplate(pc.ChatTemplate, pc.Model, pc.ChatTemplateFallback); raw != "" {
+			if tmplPath, err := resolveAbsPath(raw, home); err == nil {
+				if st, serr := os.Stat(tmplPath); serr == nil && st.Mode().IsRegular() {
+					fmt.Fprintf(&b, "chat-template-file = %s\n", tmplPath)
+				}
 			}
 		}
 
