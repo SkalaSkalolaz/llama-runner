@@ -141,6 +141,14 @@ type FileConfig struct {
 	McpConfigOut         *string `json:"mcpConfig,omitempty"`
 	McpStrict            *bool   `json:"mcpStrict,omitempty"`
 
+	// Router mode
+	ModelsMax          *string `json:"modelsMax,omitempty"`
+	ModelsMemoryMargin *string `json:"modelsMemoryMargin,omitempty"`
+	ModelsAutoload     *bool   `json:"modelsAutoload,omitempty"`
+	ModelsDir          *string `json:"modelsDir,omitempty"`
+	SleepIdleSeconds   *string `json:"sleepIdleSeconds,omitempty"`
+	SwitchTool         *bool   `json:"switchTool,omitempty"`
+
 	// OpenAI
 	OpenAIBaseURL *string `json:"openai,omitempty"`
 	OpenAIKey     *string `json:"openaiKey,omitempty"` // not recommended; prefer env / credentials
@@ -259,6 +267,13 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	setB(&cfg.RepoMap, fc.RepoMap)
 	setB(&cfg.Preflight, fc.Preflight)
 	setB(&cfg.StreamOutput, fc.StreamOutput)
+
+	set(&cfg.ModelsMax, fc.ModelsMax)
+	set(&cfg.ModelsMemMargin, fc.ModelsMemoryMargin)
+	setB(&cfg.ModelsAutoload, fc.ModelsAutoload)
+	set(&cfg.ModelsDir, fc.ModelsDir)
+	set(&cfg.SleepIdle, fc.SleepIdleSeconds)
+	setB(&cfg.SwitchTool, fc.SwitchTool)
 
 	if fc.ReadyTimeout != nil {
 		d, err := time.ParseDuration(*fc.ReadyTimeout)

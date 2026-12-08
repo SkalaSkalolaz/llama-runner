@@ -114,6 +114,16 @@ Claude Code:
   -proxy-token string  токен для проверки входящих запросов прокси (пусто — без проверки)
   -proxy-allow-remote  разрешить не-loopback -proxy-addr без предупреждения
 
+Router-mode (переключение моделей без перезапуска):
+  -router              включить router-mode: llama-server без -m,
+                       маршрутизация по полю model, переключение через INI
+  -models-max string   макс. моделей в памяти (LRU eviction)
+  -models-memory-margin string  резерв памяти для загрузки моделей
+  -models-autoload     автозагрузка моделей при первом запросе (по умолчанию true)
+  -models-dir string   директория INI-пресетов (вместо --models-preset)
+  -sleep-idle-seconds string  засыпание через N секунд простоя
+  -switch-tool         включить MCP-инструмент switch_model для LLM
+
 Конфиг:
   -config string       путь к конфиг-файлу (по умолчанию
                        "~/.config/llama-runner/config.json"; "" — не читать)
@@ -175,6 +185,12 @@ Claude Code:
 
   # Диагностика без запуска процессов
   llama-runner -doctor
+
+  # Router-mode: переключение моделей без перезапуска
+  llama-runner -router -v
+
+  # Router-mode с MCP-инструментом switch_model для управления от LLM
+  llama-runner -router -switch-tool -v
 
   # Обновить llama.cpp
   llama-runner -update -cuda-arch 61
@@ -277,6 +293,16 @@ Claude Code:
   -proxy-token string  proxy auth token for incoming requests (empty = no check)
   -proxy-allow-remote  allow non-loopback -proxy-addr without warning
 
+Router-mode (model switching without restart):
+  -router              enable router-mode: llama-server runs without -m,
+                       routes requests by model field, switches via INI preset
+  -models-max string   max models in memory (LRU eviction)
+  -models-memory-margin string  memory margin for model loading
+  -models-autoload     auto-load models on first request (default true)
+  -models-dir string   directory of INI presets (instead of --models-preset)
+  -sleep-idle-seconds string  sleep after N seconds idle
+  -switch-tool         enable MCP tool switch_model for LLM-driven switching
+
 Config:
   -config string       config file path (default
                        "~/.config/llama-runner/config.json"; "" = don't read)
@@ -338,6 +364,12 @@ Examples:
 
   # Diagnose without starting processes
   llama-runner -doctor
+
+  # Router-mode: model switching without restart
+  llama-runner -router -v
+
+  # Router-mode with MCP switch_model tool for LLM-driven switching
+  llama-runner -router -switch-tool -v
 
   # Update llama.cpp
   llama-runner -update -cuda-arch 61

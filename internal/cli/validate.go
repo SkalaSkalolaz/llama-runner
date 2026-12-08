@@ -115,6 +115,9 @@ func ValidateConfig(cfg *config.Config) error {
 			return i18n.Errorv(i18n.MsgErrResumePlanOnly)
 		}
 	}
+	if cfg.RouterMode && len(cfg.Profiles) == 0 {
+		return i18n.Errorv(i18n.MsgErrRouterNoProfiles)
+	}
 	return nil
 }
 

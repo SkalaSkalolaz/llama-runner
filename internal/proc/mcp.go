@@ -118,3 +118,69 @@ func WriteMCPConfig(path, httpURL string) (string, error) {
 	}
 	return path, nil
 }
+
+// MCPServerEntry describes one MCP server to register in the config.
+type MCPServerEntry struct {
+	Name string // server name (e.g. "search", "switch")
+	URL  string // HTTP URL of the server
+}
+
+// WriteMCPConfigMulti writes a Claude Code MCP configuration file that
+// registers multiple HTTP MCP servers. This extends WriteMCPConfig to support
+// the switch_model tool alongside the search server.
+//
+// When path is empty, a fresh temporary file is created. The file is always
+// written with 0600 permissions.
+func WriteMCPConfigMulti(path string, entries []MCPServerEntry) (string, error) {
+	temporary := path == ""
+	if temporary {
+		f, err := os.CreateTemp("", "llama-runner-mcp-*.json")
+		if err != nil {
+			return "", err
+		}
+		path = f.Name()
+		if err := f.Close(); err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+	} else {
+		dir := filepath.Dir(path)
+		if dir != "." && dir != "" {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return "", err
+			}
+		}
+	}
+
+	servers := make(map[string]any)
+	for _, e := range entries {
+		servers[e.Name] = map[string]any{
+			"type": "http",
+			"url":  e.URL,
+		}
+	}
+
+	cfg := map[string]any{
+		"mcpServers": servers,
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		if temporary {
+			_ = os.Remove(path)
+		}
+		return "", err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		if temporary {
+			_ = os.Remove(path)
+		}
+		return "", err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		if temporary {
+			_ = os.Remove(path)
+		}
+		return "", err
+	}
+	return path, nil
+}

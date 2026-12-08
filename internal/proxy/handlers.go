@@ -77,6 +77,11 @@ type modelEntry struct {
 // ---- /v1/messages ----
 
 func (h *proxyHandler) handleMessages(w http.ResponseWriter, r *http.Request) {
+	// Router mode: rewrite model field, no process restart.
+	if h.cfg != nil && h.cfg.RouterMode {
+		h.handleMessagesRouter(w, r)
+		return
+	}
 	// Single-model fast path: nothing to swap, nothing to parse — keep the
 	// original zero-copy passthrough untouched.
 	if !h.externalMode() && h.swapper == nil {

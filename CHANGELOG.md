@@ -4,6 +4,37 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Router-mode** (`-router`) — experimental mode where llama-server runs
+  without `-m` and routes requests by the `model` field in the request body.
+  Model switching happens via INI preset reload, no process restart.
+  - New package `internal/routerpreset` generates INI presets from the
+    `profiles` config section.
+  - New package `internal/mcpswitch` implements a minimal MCP HTTP server
+    exposing the `switch_model` tool for automatic model switching by the LLM.
+  - Proxy tracks active model and rewrites the `model` field on every request.
+  - New endpoint `POST /internal/switch` for MCP tool integration.
+  - New CLI flags: `-router`, `-models-max`, `-models-memory-margin`,
+    `-models-autoload`, `-models-dir`, `-sleep-idle-seconds`, `-switch-tool`.
+  - New config fields: `routerMode`, `modelsMax`, `modelsMemoryMargin`,
+    `modelsAutoload`, `modelsDir`, `sleepIdleSeconds`, `switchTool`.
+- **WriteMCPConfigMulti** (`internal/proc/mcp.go`) — supports registering
+  multiple MCP servers (search + switch) in the Claude Code config.
+
+### Changed
+- `internal/app/run.go` — router-mode branch generates INI preset, resolves
+  server binary path, and optionally starts the MCP switch server.
+- `internal/proxy/proxy.go` — router-mode state initialization and
+  `/internal/switch` route.
+- `internal/proxy/handlers.go` — router-mode request handling with model
+  field rewriting.
+
+### Fixed
+- Router-mode now correctly resolves the server binary path (tilde expansion
+  and absolute path) before launching llama-server.
+
 ## v1.11.5
 
 ### Added

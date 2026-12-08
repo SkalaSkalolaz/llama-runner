@@ -20,9 +20,11 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/doctor"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
+	"github.com/SkalaSkalolaz/llama-runner/internal/mcpswitch"
 	"github.com/SkalaSkalolaz/llama-runner/internal/orchestrator"
 	"github.com/SkalaSkalolaz/llama-runner/internal/proc"
 	"github.com/SkalaSkalolaz/llama-runner/internal/proxy"
+	"github.com/SkalaSkalolaz/llama-runner/internal/routerpreset"
 	"github.com/SkalaSkalolaz/llama-runner/internal/runner"
 	"github.com/SkalaSkalolaz/llama-runner/internal/update"
 )
@@ -184,7 +186,67 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		}
 	}
 	// --- Launch plan: resolved paths, server args, working directory ---
-	spec, specCode := SpecForConfig(cfg, home, stdout, stderr)
+	var spec ServerSpec
+	var specCode int
+	var presetFile string // cleaned up on exit when router-mode
+
+	if cfg.RouterMode {
+		// Router mode: generate INI preset from profiles, write to temp file,
+		// build args without -m.
+		presetData, genErr := routerpreset.Generate(cfg.Profiles, cfg, home)
+		if genErr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, genErr))
+			return 2
+		}
+		pf, writeErr := os.CreateTemp("", "llama-runner-preset-*.ini")
+		if writeErr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, writeErr))
+			return 1
+		}
+		presetFile = pf.Name()
+		if _, wErr := pf.Write(presetData); wErr != nil {
+			_ = pf.Close()
+			_ = os.Remove(presetFile)
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, wErr))
+			return 1
+		}
+		_ = pf.Close()
+		_ = os.Chmod(presetFile, 0o600)
+		defer os.Remove(presetFile)
+
+		// Resolve and verify the server binary (same as ResolvePaths does for
+		// single-model, but without checking cfg.Model — router mode has no -m).
+		serverBin, err := filepath.Abs(config.ExpandHome(cfg.ServerBin, home))
+		if err != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, i18n.Errorv(i18n.MsgErrBinAbs, err)))
+			return 2
+		}
+		if _, statErr := os.Stat(serverBin); statErr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgBinNotFound, serverBin, statErr))
+			return 1
+		}
+
+		workDir, wdCode := resolveServerWorkDir(cfg, home, stderr)
+		if wdCode != 0 {
+			return wdCode
+		}
+
+		routerArgs := cli.BuildRouterArgs(cfg, presetFile)
+		base := ServerBaseURL(cfg)
+		spec = ServerSpec{
+			Bin:          serverBin,
+			Args:         routerArgs,
+			WorkDir:      workDir,
+			BaseURL:      base,
+			HealthURL:    base + "/health",
+			Port:         cfg.Port,
+			ReadyTimeout: cfg.ReadyTimeout,
+			Verbose:      cfg.Verbose,
+		}
+		specCode = 0
+	} else {
+		spec, specCode = SpecForConfig(cfg, home, stdout, stderr)
+	}
 	if specCode != 0 {
 		return specCode
 	}
@@ -471,6 +533,71 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		}
 	}
 
+	// --- MCP switch_model server (router-mode only) ---
+	var switchMCPConfigFile string
+	if cfg.RouterMode && cfg.SwitchTool {
+		// Build catalog from profiles.
+		var catalog []string
+		for alias := range cfg.Profiles {
+			catalog = append(catalog, alias)
+		}
+
+		// Find a free port for the MCP switch server.
+		switchAddr := "127.0.0.1:0" // OS assigns a free port
+		ln, listenErr := net.Listen("tcp", switchAddr)
+		if listenErr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpConfigWrite, listenErr))
+		} else {
+			actualAddr := ln.Addr().String()
+			switchURL := "http://" + actualAddr
+
+			// Start the MCP server.
+			srv := mcpswitch.NewServer(baseURL, cfg.ProxyToken, catalog)
+			mcpSrv := &http.Server{Handler: srv.Handler()}
+			go func() { _ = mcpSrv.Serve(ln) }()
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel()
+				_ = mcpSrv.Shutdown(ctx)
+			}()
+
+			// Write MCP config with both search (if enabled) and switch servers.
+			entries := []proc.MCPServerEntry{}
+			if cfg.McpProxy {
+				mcpHost, mcpPort, _ := net.SplitHostPort(cfg.McpAddr)
+				mcpURL := "http://" + net.JoinHostPort(strings.Trim(mcpHost, "[]"), mcpPort)
+				entries = append(entries, proc.MCPServerEntry{
+					Name: "search",
+					URL:  mcpURL + "/mcp",
+				})
+			}
+			entries = append(entries, proc.MCPServerEntry{
+				Name: "switch",
+				URL:  switchURL,
+			})
+
+			requestedConfigPath := config.ExpandHome(cfg.McpConfigOut, home)
+			path, werr := proc.WriteMCPConfigMulti(requestedConfigPath, entries)
+			if werr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpConfigWrite, werr))
+			} else {
+				switchMCPConfigFile = path
+				if requestedConfigPath == "" {
+					defer os.Remove(switchMCPConfigFile)
+				}
+				if cfg.Verbose {
+					fmt.Fprint(stdout, i18n.TF(i18n.MsgMcpConfigLine, path, switchURL))
+				}
+			}
+		}
+	}
+
+	// Use the switch MCP config if available, otherwise fall back to the search config.
+	finalMCPConfig := mcpConfigFile
+	if switchMCPConfigFile != "" {
+		finalMCPConfig = switchMCPConfigFile
+	}
+
 	// --- Locate claude ---
 	claudePath := config.ExpandHome(cfg.ClaudeBin, home)
 	if resolved, lookErr := cmdRunner.LookPath(claudePath); lookErr == nil {
@@ -482,7 +609,7 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 
 	// --- Env and args for claude ---
 	claudeEnv := cli.BuildClaudeEnv(cfg, baseURL, os.Environ())
-	claudeArgs := cli.BuildClaudeArgs(cfg, mcpConfigFile)
+	claudeArgs := cli.BuildClaudeArgs(cfg, finalMCPConfig)
 
 	// --- stdio Claude Code: isolate TUI from redirected output ---
 	// Claude Code — interactive TUI, needs a TTY. If the parent writes to

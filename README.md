@@ -114,6 +114,13 @@ go build -o llama-runner ./cmd/llama-runner
 | `-preflight` | `false` | Check plan before execution |
 | `-doctor` | | Diagnostics only |
 | `-update` | | Update llama.cpp and exit |
+| `-router` | `false` | Router-mode: model switching without restart |
+| `-models-max` | | Max models in memory (LRU) |
+| `-models-memory-margin` | | Memory margin for models |
+| `-models-autoload` | `true` | Auto-load models on first request |
+| `-models-dir` | | Directory of INI presets (instead of `--models-preset`) |
+| `-sleep-idle-seconds` | | Sleep after N seconds idle |
+| `-switch-tool` | `false` | MCP tool `switch_model` for LLM |
 
 ## Hybrid Mode
 
@@ -146,6 +153,10 @@ Priority: `-key` flag → `LLAMA_RUNNER_OPENAI_KEY` → `OPENAI_API_KEY` →
   "port": "8080",
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
+  "routerMode": false,
+  "modelsMax": "2",
+  "modelsAutoload": true,
+  "switchTool": false,
   "profiles": {
     "auto": {
       "mode": "auto",
@@ -198,6 +209,39 @@ the plan with hot-swapping between models.
 - `-preflight` — verify commands and artifacts before execution
 - `-stream-output` — live step output to terminal
 - `-resume` — continue last run from journal
+
+## Router-Mode (Model Switching Without Restart)
+
+Experimental mode: llama-server runs without `-m` and routes requests by the
+`model` field in the request body. Model switching happens via INI preset
+reload, no process restart.
+
+**Requirements:**
+- llama-server with `--models-preset` support (llama.cpp 1.1.0-dev+)
+- `profiles` section in config file
+
+**Launch:**
+```bash
+./llama-runner -router -v
+```
+
+**How it works:**
+1. llama-runner generates an INI preset from the `profiles` section
+2. llama-server starts with `--models-preset <file>` without `-m`
+3. Proxy tracks the active model and rewrites the `model` field in requests
+4. Switching via `/model` menu (`switch-to:<alias>`) or MCP tool
+   `switch_model` (with `-switch-tool`)
+
+**Limitations:**
+- First model load takes 5-10 seconds (autoload)
+- All models from the preset are available, but only the active one is in memory (+ LRU cache)
+- Per-model parameters (`-c`, `-ngl`, `-temp`) are set in profiles, not CLI
+
+**MCP tool `switch_model`:**
+```bash
+./llama-runner -router -switch-tool
+```
+Allows the LLM to switch models automatically via MCP tool call.
 
 ## Auto-Download Models
 

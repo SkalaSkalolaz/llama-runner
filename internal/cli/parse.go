@@ -207,6 +207,16 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.BoolVar(&cfg.PlanOnly, "plan-only", false, i18n.T(i18n.MsgFlagPlanOnly))
 	fs.BoolVar(&cfg.RepoMap, "repo-map", cfg.RepoMap, i18n.T(i18n.MsgFlagRepoMap))
 	fs.BoolVar(&cfg.Preflight, "preflight", cfg.Preflight, i18n.T(i18n.MsgFlagPreflight))
+
+	// Router mode: launch llama-server without -m, route by model field.
+	fs.BoolVar(&cfg.RouterMode, "router", cfg.RouterMode, i18n.T(i18n.MsgFlagRouter))
+	fs.StringVar(&cfg.ModelsMax, "models-max", cfg.ModelsMax, i18n.T(i18n.MsgFlagModelsMax))
+	fs.StringVar(&cfg.ModelsMemMargin, "models-memory-margin", cfg.ModelsMemMargin, i18n.T(i18n.MsgFlagModelsMemMargin))
+	fs.BoolVar(&cfg.ModelsAutoload, "models-autoload", cfg.ModelsAutoload, i18n.T(i18n.MsgFlagModelsAutoload))
+	fs.StringVar(&cfg.ModelsDir, "models-dir", cfg.ModelsDir, i18n.T(i18n.MsgFlagModelsDir))
+	fs.StringVar(&cfg.SleepIdle, "sleep-idle-seconds", cfg.SleepIdle, i18n.T(i18n.MsgFlagSleepIdle))
+	fs.BoolVar(&cfg.SwitchTool, "switch-tool", cfg.SwitchTool, i18n.T(i18n.MsgFlagSwitchTool))
+
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}

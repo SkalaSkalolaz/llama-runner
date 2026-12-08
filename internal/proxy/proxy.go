@@ -55,6 +55,14 @@ func Start(opts Options) (*http.Server, error) {
 		logWriter:      opts.LogWriter,
 		swapper:        opts.Swapper,
 	}
+	// Initialize router-mode state when enabled.
+	if opts.Cfg != nil && opts.Cfg.RouterMode {
+		var catalog []string
+		for alias := range opts.Cfg.Profiles {
+			catalog = append(catalog, alias)
+		}
+		h.initRouterState(catalog)
+	}
 	mux := newProxyMux(h)
 
 	ln, err := net.Listen("tcp", opts.ProxyAddr)
@@ -100,6 +108,11 @@ type proxyHandler struct {
 	swapper   Swapper
 	swapMu    sync.RWMutex
 	mu        sync.RWMutex
+
+	// Router-mode state (only used when cfg.RouterMode is true).
+	routerMu      sync.RWMutex
+	routerActive  string
+	routerCatalog []string
 }
 
 // externalMode reports whether the proxy runs in hybrid mode: an external
@@ -137,6 +150,7 @@ func newProxyMux(h *proxyHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/messages", h.handleMessages)
 	mux.HandleFunc("/v1/models", h.handleModels)
+	mux.HandleFunc("/internal/switch", h.handleInternalSwitch)
 	mux.HandleFunc("/", h.handleOther)
 	mux.HandleFunc("/v1/messages/count_tokens", h.handleOther)
 	mux.HandleFunc("/v1/models/", h.handleOther)

@@ -117,6 +117,53 @@ func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 	return args
 }
 
+// BuildRouterArgs assembles the llama-server command line for router mode.
+// Unlike BuildServerArgs, it does NOT pass -m (the router loads models on
+// demand). The preset path (or models-dir) tells the router where to find
+// models. Common args (host, port, tools, jinja, fit) are inherited by
+// model instances.
+func BuildRouterArgs(cfg *config.Config, presetPath string) []string {
+	args := []string{
+		"--host", cfg.Host,
+		"--port", cfg.Port,
+		"--tools", cfg.Tools,
+	}
+	if cfg.Jinja {
+		args = append(args, "--jinja")
+	}
+	if cfg.FitMode != "" {
+		args = append(args, "--fit", cfg.FitMode)
+	}
+	if cfg.LogVerbosity != "" {
+		args = append(args, "-lv", cfg.LogVerbosity)
+	}
+
+	// Model source: preset or directory.
+	if presetPath != "" {
+		args = append(args, "--models-preset", presetPath)
+	} else if cfg.ModelsDir != "" {
+		args = append(args, "--models-dir", cfg.ModelsDir)
+	}
+
+	// Router tuning.
+	if cfg.ModelsMax != "" {
+		args = append(args, "--models-max", cfg.ModelsMax)
+	}
+	if cfg.ModelsMemMargin != "" {
+		args = append(args, "--models-memory-margin", cfg.ModelsMemMargin)
+	}
+	if cfg.ModelsAutoload {
+		args = append(args, "--models-autoload")
+	} else {
+		args = append(args, "--no-models-autoload")
+	}
+	if cfg.SleepIdle != "" {
+		args = append(args, "--sleep-idle-seconds", cfg.SleepIdle)
+	}
+
+	return args
+}
+
 // BuildClaudeEnv returns a fresh environment slice (KEY=VALUE strings) for
 // the Claude Code child process. baseEnv is never mutated: it is copied with
 // the model-menu variables it may carry from an outer llama-runner session

@@ -343,6 +343,16 @@ const (
 	MsgPreflightOutside   = "preflight_outside"
 	MsgPreflightDangerous = "preflight_dangerous"
 	MsgPreflightFailed    = "preflight_failed"
+
+	// --- Router mode (internal/cli, internal/proxy, internal/routerpreset) ---
+	MsgFlagRouter          = "flag_router"
+	MsgFlagModelsMax       = "flag_models_max"
+	MsgFlagModelsMemMargin = "flag_models_mem_margin"
+	MsgFlagModelsAutoload  = "flag_models_autoload"
+	MsgFlagModelsDir       = "flag_models_dir"
+	MsgFlagSleepIdle       = "flag_sleep_idle"
+	MsgFlagSwitchTool      = "flag_switch_tool"
+	MsgErrRouterNoProfiles = "err_router_no_profiles"
 )
 
 // messages is the complete translation catalog: one entry per key with the
@@ -760,6 +770,16 @@ var messages = map[string]i18nMessage{
 	MsgPreflightOutside:   {"артефакт %q вне рабочей директории", "artifact %q is outside the working directory"},
 	MsgPreflightDangerous: {"проверка %q содержит опасную команду (%s)", "verify %q contains a dangerous command (%s)"},
 	MsgPreflightFailed:    {"план не прошёл preflight: %s", "the plan failed preflight: %s"},
+
+	// --- Router mode ---
+	MsgFlagRouter:          {"запустить llama-server в router-mode (без -m, маршрутизация по полю model)", "launch llama-server in router mode (no -m, route by model field)"},
+	MsgFlagModelsMax:       {"максимум одновременно загруженных моделей в router-mode", "maximum number of simultaneously loaded models in router mode"},
+	MsgFlagModelsMemMargin: {"MiB памяти, которые роутер оставляет свободными при загрузке модели", "MiB of memory the router keeps free when loading a model"},
+	MsgFlagModelsAutoload:  {"автоматически загружать модель при первом запросе (по умолчанию true)", "automatically load a model on first request (default true)"},
+	MsgFlagModelsDir:       {"каталог GGUF-файлов для router-mode (альтернатива --models-preset)", "directory of GGUF files for router mode (alternative to --models-preset)"},
+	MsgFlagSleepIdle:       {"секунды простоя перед выгрузкой весов модели", "seconds of idleness before unloading model weights"},
+	MsgFlagSwitchTool:      {"открыть MCP-инструмент switch_model для переключения модели из сессии", "expose the MCP switch_model tool for in-session model switching"},
+	MsgErrRouterNoProfiles: {"-router требует секцию profiles в конфиг-файле (нечего маршрутизировать)", "-router requires a profiles section in the config file (nothing to route to)"},
 
 	// --- Streaming & resume (internal/orchestrator, app/execute.go) ---
 }

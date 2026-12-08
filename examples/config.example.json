@@ -15,6 +15,11 @@
 
   "proxyAddr": "127.0.0.1:8082",
 
+  "routerMode": false,
+  "modelsMax": "2",
+  "modelsAutoload": true,
+  "switchTool": false,
+
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
   "c": "32768",

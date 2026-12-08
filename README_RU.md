@@ -116,6 +116,13 @@ go build -o llama-runner ./cmd/llama-runner
 | `-preflight` | `false` | Проверка плана до исполнения |
 | `-doctor` | | Только диагностика |
 | `-update` | | Обновить llama.cpp и выйти |
+| `-router` | `false` | Router-mode: переключение моделей без перезапуска |
+| `-models-max` | | Макс. моделей в памяти (LRU) |
+| `-models-memory-margin` | | Резерв памяти для моделей |
+| `-models-autoload` | `true` | Автозагрузка моделей при первом запросе |
+| `-models-dir` | | Директория INI-пресетов (вместо `--models-preset`) |
+| `-sleep-idle-seconds` | | Засыпание через N секунд простоя |
+| `-switch-tool` | `false` | MCP-инструмент `switch_model` для LLM |
 
 ## Гибридный режим
 
@@ -149,6 +156,10 @@ OpenAI-совместимым API:
   "port": "8080",
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
+  "routerMode": false,
+  "modelsMax": "2",
+  "modelsAutoload": true,
+  "switchTool": false,
   "profiles": {
     "auto": {
       "mode": "auto",
@@ -201,6 +212,39 @@ OpenAI-совместимым API:
 - `-preflight` — проверка verify-команд и артефактов до исполнения
 - `-stream-output` — живой вывод шагов в терминал
 - `-resume` — продолжение последнего прогона из журнала
+
+## Router-mode (переключение моделей без перезапуска)
+
+Экспериментальный режим: llama-server запускается без `-m` и маршрутизирует
+запросы по полю `model` в теле. Переключение моделей происходит через
+перезагрузку INI-пресета, без остановки процесса.
+
+**Требования:**
+- llama-server с поддержкой `--models-preset` (llama.cpp 1.1.0-dev+)
+- Секция `profiles` в конфиг-файле
+
+**Запуск:**
+```bash
+./llama-runner -router -v
+```
+
+**Как это работает:**
+1. llama-runner генерирует INI-пресет из секции `profiles`
+2. llama-server запускается с `--models-preset <файл>` без `-m`
+3. Прокси отслеживает активную модель и переписывает поле `model` в запросах
+4. Переключение через `/model` меню (`switch-to:<alias>`) или MCP-инструмент
+   `switch_model` (при `-switch-tool`)
+
+**Ограничения:**
+- Первая загрузка модели занимает 5-10 секунд (autoload)
+- Все модели из пресета доступны, но в памяти только активная (+ LRU кэш)
+- Пер-модельные параметры (`-c`, `-ngl`, `-temp`) задаются в profiles, не в CLI
+
+**MCP-инструмент `switch_model`:**
+```bash
+./llama-runner -router -switch-tool
+```
+Позволяет LLM переключать модели автоматически через MCP tool call.
 
 ## Автозагрузка моделей
 

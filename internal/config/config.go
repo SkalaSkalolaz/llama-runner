@@ -143,6 +143,20 @@ type Config struct {
 	// MaxRetries is the per-run limit of retries for a single step (0 = disabled).
 	MaxRetries int
 
+	// Router mode (opt-in, -router): llama-server runs without -m and routes
+	// requests by the model field; these tune the built-in model manager.
+	// RouterMode requires a non-empty Profiles catalog (there must be models
+	// to route to). All string fields are passed verbatim to llama-server.
+	RouterMode      bool
+	ModelsMax       string
+	ModelsMemMargin string
+	ModelsAutoload  bool
+	ModelsDir       string
+	SleepIdle       string
+	// SwitchTool exposes the MCP switch_model tool so the active LLM can
+	// switch models without the /model menu (phase 5). Implies RouterMode.
+	SwitchTool bool
+
 	// Derived — not settable by the user; filled in after parse/validate.
 	// ChatTemplateSet reports whether -chat-template (or the file field
 	// chatTemplate) was provided explicitly, as opposed to coming from the
