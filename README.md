@@ -189,7 +189,9 @@ With `profiles` section, the menu is dynamic:
 - **Haiku**: bare primary model (never triggers swap)
 - **Custom 1**: `switch-to:<third-profile>`
 
-Only `switch-to:` entries restart llama-server.
+With hot swap (the default when `profiles` exists), `switch-to:` entries switch
+models without restarting llama-server. Only with `-restart` does a model change
+fully restart the server.
 
 ## Auto Orchestration
 
@@ -298,7 +300,6 @@ The alias is resolved once per run (`cli.ResolveAlias`), so llama-server
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |
 | `install.sh` | One-shot installer |
-| `AGENTS.md`, `CLAUDE.md` | Instructions for AI agents |
 
 ## Development
 

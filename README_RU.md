@@ -192,7 +192,9 @@ OpenAI-совместимым API:
 - **Haiku**: голое имя primary-модели (никогда не триггерит переключение)
 - **Custom 1**: `switch-to:<третий-профиль>`
 
-Только записи с `switch-to:` перезапускают llama-server.
+При горячей замене (по умолчанию, когда есть `profiles`) записи с `switch-to:`
+переключают модели без перезапуска llama-server. Полный перезапуск сервера
+происходит только при ключе `-restart`.
 
 ## Автоматический режим (Auto Orchestration)
 
@@ -302,7 +304,6 @@ llama-server, карточка WebUI и запись `/model` Claude Code все
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |
 | `install.sh` | One-shot installer |
-| `AGENTS.md`, `CLAUDE.md` | Инструкции для AI-агентов |
 
 ## Разработка
 
