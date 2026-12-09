@@ -164,20 +164,11 @@ Claude Code:
   # MCP-поиск + Claude Code
   llama-runner -webui-mcp-proxy
 
-  # Профиль из конфиг-файла
-  llama-runner -p coder
-
   # Автоматический режим: профиль-планировщик с "mode": "auto"
   llama-runner -p auto
 
   # План без исполнения: JSON в stdout, диагностика в stderr
   llama-runner -p auto -task "отрефакторить пакет config" -plan-only
-
-  # Автоматическое исполнение задачи планировщиком и агентами
-  llama-runner -p auto -task "отрефакторить пакет config"
-
-  # Карта проекта + preflight плана + до двух повторов провалившегося шага
-  llama-runner -p auto -repo-map -preflight -max-retries 2 -task "добавить тесты для cmd/main.go"
 
   # Карта проекта и preflight в сухом прогоне: только план, без исполнения
   llama-runner -p auto -repo-map -preflight -plan-only -task "отрефакторить пакет config"
@@ -188,14 +179,8 @@ Claude Code:
   # Диагностика без запуска процессов
   llama-runner -doctor
 
-  # Горячая замена моделей (поведение по умолчанию)
-  llama-runner
-
   # Горячая замена + MCP-инструмент switch_model для управления от LLM
   llama-runner -switch-tool
-
-  # Переключение моделей через полный перезапуск llama-server
-  llama-runner -restart
 
   # Обновить llama.cpp
   llama-runner -update -cuda-arch 61
@@ -348,23 +333,11 @@ Examples:
   # MCP search + Claude Code
   llama-runner -webui-mcp-proxy
 
-  # Profile from config file
-  llama-runner -p coder
-
   # Automatic mode: a planner profile declaring "mode": "auto"
   llama-runner -p auto
 
   # Plan without execution: JSON on stdout, diagnostics on stderr
   llama-runner -p auto -task "refactor the config package" -plan-only
-
-  # Automatic execution of a task by the planner and its agents
-  llama-runner -p auto -task "refactor the config package"
-
-  # Project map + plan preflight + up to two retries of a failed step
-  llama-runner -p auto -repo-map -preflight -max-retries 2 -task "add tests for cmd/main.go"
-
-  # Project map and preflight in a dry run: plan only, no execution
-  llama-runner -p auto -repo-map -preflight -plan-only -task "refactor the config package"
 
   # Download a model from Hugging Face and launch with it
   llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf
@@ -372,14 +345,8 @@ Examples:
   # Diagnose without starting processes
   llama-runner -doctor
 
-  # Hot swap model switching (default behaviour)
-  llama-runner
-
   # Hot swap + MCP switch_model tool for LLM-driven switching
   llama-runner -switch-tool
-
-  # Switch models by fully restarting llama-server
-  llama-runner -restart
 
   # Update llama.cpp
   llama-runner -update -cuda-arch 61
