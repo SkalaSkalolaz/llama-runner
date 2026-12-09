@@ -14,6 +14,29 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 )
 
+func TestParseFlags_OpenAIForcesRestartMode(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	content := `{"profiles": {"coder": {"alias": "coder"}}}`
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	cfg, err := ParseFlagsWithHome(
+		[]string{"-config", cfgPath, "-openai", "https://api.example.com/v1",
+			"-key", "sk-test", "-model-openai", "gpt-4"},
+		&buf, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.RestartMode {
+		t.Error("RestartMode should be true when -openai is set")
+	}
+	if cfg.RouterMode {
+		t.Error("RouterMode should be false when -openai forces restart")
+	}
+}
+
 func TestParseFlags_Defaults(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var buf bytes.Buffer

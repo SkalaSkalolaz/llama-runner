@@ -354,6 +354,8 @@ const (
 	MsgFlagSwitchTool       = "flag_switch_tool"
 	MsgErrRouterNoProfiles  = "err_router_no_profiles"
 	MsgErrSwitchToolRestart = "err_switch_tool_restart"
+
+	MsgWarnOpenaiForcesRestart = "warn_openai_forces_restart"
 )
 
 // messages is the complete translation catalog: one entry per key with the
@@ -784,4 +786,9 @@ var messages = map[string]i18nMessage{
 	MsgErrSwitchToolRestart: {"-switch-tool несовместим с -restart: MCP-инструмент switch_model работает только с горячей заменой (уберите -restart или -switch-tool)", "-switch-tool is incompatible with -restart: the switch_model MCP tool works only with hot swap (drop -restart or -switch-tool)"},
 
 	// --- Streaming & resume (internal/orchestrator, app/execute.go) ---
+
+	MsgWarnOpenaiForcesRestart: {
+		"предупреждение: -openai автоматически включает -restart (горячая замена не поддерживает внешний провайдер)",
+		"warning: -openai automatically enables -restart (hot swap does not support external providers)",
+	},
 }

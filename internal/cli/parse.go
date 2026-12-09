@@ -378,6 +378,16 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			}
 		}
 	}
+
+	// Гибридный режим (внешний провайдер) несовместим с маршрутизацией
+	// роутера: handleMessagesRouter переписывает каждое /v1/messages на
+	// активную локальную модель и никогда не вызывает forwardToOpenAI.
+	// Принудительно включаем -restart, чтобы запросы шли через проверенный
+	// гибридный путь (handleMessages → externalMode → forwardToOpenAI).
+	if cfg.OpenAIBaseURL != "" && !cfg.RestartMode {
+		cfg.RestartMode = true
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnOpenaiForcesRestart))
+	}
 	// Derive the switching mechanism. Hot swap (RouterMode) is the default,
 	// but it only makes sense when there is a catalog of models to switch
 	// between: without a profiles section there is nothing to route to, so
