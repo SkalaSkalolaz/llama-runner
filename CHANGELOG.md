@@ -4,6 +4,58 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.13.0
+
+### Added
+- **Multimodality (Vision) support** — full vision-model support through
+  multimodal projectors (mmproj):
+  - New CLI flag `-mmproj-url` — projector URL that llama-server downloads at
+    load time (passed as `--mmproj-url` to llama-server).
+  - New CLI flag `-download-mmproj` — download a projector before launch using
+    the same `<dir><URL>` syntax as `-download` (e.g.
+    `~/GGUF/https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf`).
+    After download, `-mmproj` points at the fetched file.
+  - New CLI flag `-openai-vision` — declares that an external OpenAI-compatible
+    provider accepts image blocks; image blocks are converted to OpenAI
+    `image_url` parts instead of being dropped.
+  - New config fields: `mmprojURL`, `downloadMmproj`, `openaiVision`.
+  - New package `internal/gguf/vision.go` — reads `general.architecture` from
+    GGUF metadata and checks against a conservative list of known vision
+    families (Qwen2-VL, Qwen3-VL, Llama 4, Gemma 3, etc.).
+  - New package `internal/proxy/vision.go` — runtime vision check for local
+    routes: warns under `-v` when a request carries image blocks but the model
+    has no projector configured.
+  - New package `internal/app/projector.go` — propagates CLI projector settings
+    (`-mmproj` / `-mmproj-url`) into the profile catalog so the router's INI
+    preset includes them.
+- **Vision diagnostics in `-doctor`** — checks model architecture and warns when:
+  - A known vision model lacks a projector (images will be dropped).
+  - A projector is set for a non-vision architecture (possible mismatch).
+  Both warnings are soft (never fail the launch) and account for models that
+  reuse generic text architectures (LLaVA, InternVL, SmolVLM, Moondream).
+- **Vision-aware proxy conversion** — image blocks are now converted to OpenAI
+  `image_url` parts when any of: local `-mmproj`, `-mmproj-url`, or
+  `-openai-vision` is set. Previously only `-mmproj` triggered conversion.
+
+### Changed
+- `internal/config/config.go` — added `MmprojURL`, `DownloadMmproj`, and
+  `OpenAIVision` fields.
+- `internal/cli/parse.go` — registered new flags `-mmproj-url`,
+  `-download-mmproj`, `-openai-vision`.
+- `internal/cli/usage.go` — help text updated with new flags (RU + EN).
+- `internal/i18n/messages.go` — new message keys for vision warnings and flag
+  descriptions.
+- `internal/app/run.go` — calls `downloadMmproj` pre-step and
+  `applyCLIProjector` to propagate projector settings into profiles.
+- `internal/proxy/proxy.go` — vision-aware conversion: `ImagesToOpenAI` option
+  now checks `Mmproj`, `MmprojURL`, or `OpenAIVision`.
+- `internal/proxy/router.go` — calls `warnIfImagesWithoutVision` on local
+  routes to surface missing-projector diagnostics under `-v`.
+- `internal/doctor/doctor.go` — vision compatibility checks using
+  `gguf.Architecture` and `gguf.IsVisionArchitecture`.
+- **Documentation updates** — README.md and README_RU.md updated with new
+  "Multimodality (Vision)" section, flag tables, and examples.
+
 ## v1.12.0
 
 ### Added

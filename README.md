@@ -52,7 +52,11 @@ go build -o llama-runner ./cmd/llama-runner
 - **Auto-download:** `-download` fetches GGUF models (single or sharded) before launch
 - **MCP proxy:** `-webui-mcp-proxy` starts search server with CORS proxy
 - **Speculative decoding:** `-spec-type`, `-spec-draft-model`, etc.
-- **Multimodality:** `-mmproj` for vision projector
+- **Multimodality:** `-mmproj` for vision projector, `-mmproj-url` for remote projector,
+  `-download-mmproj` to fetch projector before launch, `-openai-vision` for external
+  vision-capable providers
+- **Vision diagnostics:** `-doctor` warns when a vision model lacks a projector or when
+  a projector is set for a non-vision architecture
 - **Model alias:** `-alias` sets llama-server `--alias` and Claude Code `/model` entry
 - **Chat template:** `-chat-template "auto"` or explicit path
 - **Reasoning control:** `-reasoning` and `-reasoning-budget`
@@ -74,7 +78,9 @@ go build -o llama-runner ./cmd/llama-runner
 | `-c` / `-b` / `-ub` | `65536` / `2048` / `1024` | Context / batch / micro-batch |
 | `-parallel` | `1` | Parallel slots (per-profile) |
 | `-ngl` | — | GPU layers |
-| `-mmproj` | — | Multimodal projector |
+| `-mmproj` | — | Multimodal projector (local path) |
+| `-mmproj-url` | — | Projector URL (llama-server downloads at load time) |
+| `-download-mmproj` | | Download projector: `<dir><URL>` |
 | `-reasoning` / `-reasoning-budget` | — | Reasoning mode / budget |
 | `-spec-*` | — | Speculative decoding |
 | `-chat-template` | `auto` | Chat template (`auto` / path / `""`) |
@@ -99,6 +105,7 @@ go build -o llama-runner ./cmd/llama-runner
 | `-key` | | API key (`none` or `""` = no auth) |
 | `-model-openai` | | External model name |
 | `-openai-path` | `/chat/completions` | Path suffix (`""` for OVH/VLM.run) |
+| `-openai-vision` | `false` | External provider accepts images (converts to `image_url`) |
 | `-proxy-addr` | `127.0.0.1:8082` | Local proxy address |
 | `-proxy-token` | | Proxy auth token |
 
@@ -254,6 +261,45 @@ Incompatible with `-restart` (rejected by validation).
 
 Sharded models (`*-00001-of-00004.gguf`) download the entire set. Resumable via
 `.partial` files. Gated repos: set `HF_TOKEN` or `HUGGING_FACE_HUB_TOKEN`.
+
+## Multimodality (Vision)
+
+llama-runner supports vision models through multimodal projectors (mmproj). A projector
+is a separate GGUF file that enables image input for models that support it.
+
+**Local projector:**
+```bash
+./llama-runner -mmproj ~/GGUF/mmproj-model-f16.gguf
+```
+
+**Remote projector (downloaded at load time):**
+```bash
+./llama-runner -mmproj-url https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf
+```
+
+**Download projector before launch:**
+```bash
+./llama-runner -download-mmproj ~/GGUF/https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf
+```
+
+**External vision-capable provider:**
+```bash
+./llama-runner -openai https://api.example.com/v1 -key $API_KEY \
+  -model-openai gpt-4-vision -openai-vision
+```
+
+**Vision diagnostics:**
+`-doctor` checks model architecture and warns when:
+- A known vision model (Qwen2-VL, Qwen3-VL, Llama 4, Gemma 3, etc.) lacks a projector
+- A projector is set for a non-vision architecture (possible mismatch)
+
+**Supported vision architectures:**
+Qwen2-VL, Qwen3-VL, Qwen3-VL-MoE, Hunyuan-VL, CogVLM, Llama 4, Chameleon, DOTS,
+Gemma 3, Gemma 3n, Gemma 4.
+
+**Note:** Some vision models (LLaVA, InternVL, SmolVLM, Moondream) use generic text
+architectures and require a matching projector; the architecture alone cannot determine
+vision capability.
 
 ## Examples
 

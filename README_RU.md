@@ -54,7 +54,11 @@ go build -o llama-runner ./cmd/llama-runner
 - **Автозагрузка:** `-download` скачивает GGUF-модели (single или sharded) перед запуском
 - **MCP-прокси:** `-webui-mcp-proxy` запускает поисковый сервер с CORS-прокси
 - **Спекулятивное декодирование:** `-spec-type`, `-spec-draft-model` и др.
-- **Мультимодальность:** `-mmproj` для vision-проектора
+- **Мультимодальность:** `-mmproj` для vision-проектора, `-mmproj-url` для удалённого
+  проектора, `-download-mmproj` для загрузки проектора перед запуском, `-openai-vision`
+  для внешних vision-провайдеров
+- **Диагностика vision:** `-doctor` предупреждает, когда vision-модель не имеет проектора
+  или когда проектор установлен для не-vision архитектуры
 - **Алиас модели:** `-alias` устанавливает `--alias` llama-server и запись `/model` Claude Code
 - **Чат-шаблон:** `-chat-template "auto"` или явный путь
 - **Управление размышлениями:** `-reasoning` и `-reasoning-budget`
@@ -76,7 +80,9 @@ go build -o llama-runner ./cmd/llama-runner
 | `-c` / `-b` / `-ub` | `65536` / `2048` / `1024` | Контекст / батч / микро-батч |
 | `-parallel` | `1` | Параллельные слоты (per-profile) |
 | `-ngl` | — | Слои на GPU |
-| `-mmproj` | — | Мультимодальный проектор |
+| `-mmproj` | — | Мультимодальный проектор (локальный путь) |
+| `-mmproj-url` | — | URL проектора (llama-server скачает при загрузке) |
+| `-download-mmproj` | | Скачать проектор: `<директория><URL>` |
 | `-reasoning` / `-reasoning-budget` | — | Режим / бюджет размышлений |
 | `-spec-*` | — | Спекулятивное декодирование |
 | `-chat-template` | `auto` | Шаблон чата (`auto` / путь / `""`) |
@@ -101,6 +107,7 @@ go build -o llama-runner ./cmd/llama-runner
 | `-key` | | API-ключ (`none` или `""` = без авторизации) |
 | `-model-openai` | | Имя внешней модели |
 | `-openai-path` | `/chat/completions` | Суффикс пути (`""` для OVH/VLM.run) |
+| `-openai-vision` | `false` | Внешний провайдер принимает изображения (конвертирует в `image_url`) |
 | `-proxy-addr` | `127.0.0.1:8082` | Адрес локального прокси |
 | `-proxy-token` | | Токен авторизации прокси |
 
@@ -258,6 +265,46 @@ INI-пресета, без остановки процесса. Ключ `-resta
 Шардированные модели (`*-00001-of-00004.gguf`) скачивают весь набор.
 Докачка через `.partial` файлы. Gated-репозитории: установите `HF_TOKEN`
 или `HUGGING_FACE_HUB_TOKEN`.
+
+## Мультимодальность (Vision)
+
+llama-runner поддерживает vision-модели через мультимодальные проекторы (mmproj).
+Проектор — это отдельный GGUF-файл, который включает поддержку изображений для
+моделей, которые её поддерживают.
+
+**Локальный проектор:**
+```bash
+./llama-runner -mmproj ~/GGUF/mmproj-model-f16.gguf
+```
+
+**Удалённый проектор (скачивается при загрузке):**
+```bash
+./llama-runner -mmproj-url https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf
+```
+
+**Скачать проектор перед запуском:**
+```bash
+./llama-runner -download-mmproj ~/GGUF/https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf
+```
+
+**Внешний vision-провайдер:**
+```bash
+./llama-runner -openai https://api.example.com/v1 -key $API_KEY \
+  -model-openai gpt-4-vision -openai-vision
+```
+
+**Диагностика vision:**
+`-doctor` проверяет архитектуру модели и предупреждает, когда:
+- Известная vision-модель (Qwen2-VL, Qwen3-VL, Llama 4, Gemma 3 и др.) не имеет проектора
+- Проектор установлен для не-vision архитектуры (возможное несоответствие)
+
+**Поддерживаемые vision-архитектуры:**
+Qwen2-VL, Qwen3-VL, Qwen3-VL-MoE, Hunyuan-VL, CogVLM, Llama 4, Chameleon, DOTS,
+Gemma 3, Gemma 3n, Gemma 4.
+
+**Примечание:** Некоторые vision-модели (LLaVA, InternVL, SmolVLM, Moondream) используют
+генерические текстовые архитектуры и требуют соответствующего проектора; архитектура
+сама по себе не может определить возможность работы с изображениями.
 
 ## Примеры
 
