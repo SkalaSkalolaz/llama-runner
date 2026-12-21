@@ -29,7 +29,7 @@ var newSlackBot = slack.NewBot
 // and a cancel func that stops the connection; callers defer the cancel next
 // to the other cleanup. The bot is never on the critical path: a connection
 // failure is a WARNING on stderr and Run returns nil, so llama-runner keeps
-// running without notifications (docs/slack-integration.md §8).
+// running without notifications.
 func startSlackBot(ctx context.Context, cfg *config.Config, adapter slack.Adapter,
 	mode slack.Mode, stderr io.Writer) (*slack.Bot, context.CancelFunc, error) {
 

@@ -14,7 +14,7 @@ import (
 
 // BotConfig holds everything NewBot needs. The two tokens are secrets and come
 // only from flags or the environment (SLACK_BOT_TOKEN / SLACK_APP_TOKEN), never
-// from the config file — see docs/slack-integration.md §7.
+// from the config file.
 type BotConfig struct {
 	// Token is the bot token (xoxb-), used for Web API calls (posting
 	// messages). Required.
@@ -166,9 +166,8 @@ func (b *Bot) Run(ctx context.Context) error {
 // handleEvent dispatches a single Socket Mode event. Slash commands and
 // interactive (button) actions are routed to the Dispatcher; message events
 // carry the thread context the CHAT-mode conversation is built on (a slash
-// command carries no thread_ts — see docs/slack-integration.md §5.2); every
-// other event type (hello, disconnect, connection_error, …) is handled inside
-// socketmode and needs no action here.
+// command carries no thread_ts); every other event type (hello, disconnect,
+// connection_error, …) is handled inside socketmode and needs no action here.
 func (b *Bot) handleEvent(ctx context.Context, ev *socketmode.Event) {
 	switch ev.Type {
 	case socketmode.EventTypeSlashCommand:

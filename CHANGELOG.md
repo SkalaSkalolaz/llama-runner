@@ -47,8 +47,7 @@ versioning follows [SemVer](https://semver.org/).
 - `go.mod` / `go.sum` — added `github.com/slack-go/slack v0.36.0` (confirmed
   by the user).
 - **Documentation updates** — README.md and README_RU.md updated with the
-  "Slack Integration" section, flag table, and examples;
-  `docs/slack-integration.md` design document; CHANGELOG entry.
+  "Slack Integration" section, flag table, and examples; CHANGELOG entry.
 
 ## v1.13.0
 

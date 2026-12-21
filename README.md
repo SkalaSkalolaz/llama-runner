@@ -397,7 +397,6 @@ The alias is resolved once per run (`cli.ResolveAlias`), so llama-server
 |------|----------|
 | `cmd/llama-runner/` | Executable entry point |
 | `internal/` | Implementation packages |
-| `docs/` | Design documents (`slack-integration.md`) |
 | `templates/` | Files installed by `install.sh` |
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |

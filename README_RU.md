@@ -402,7 +402,6 @@ llama-server, карточка WebUI и запись `/model` Claude Code все
 |------|------------|
 | `cmd/llama-runner/` | Точка входа исполняемого файла |
 | `internal/` | Пакеты реализации |
-| `docs/` | Дизайн-документы (`slack-integration.md`) |
 | `templates/` | Файлы, устанавливаемые `install.sh` |
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |
