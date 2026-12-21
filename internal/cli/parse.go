@@ -253,7 +253,9 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 		}
 	}
 	var sawModel, sawDownload, sawCtx bool
+	given := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) {
+		given[f.Name] = true
 		switch f.Name {
 		case "c":
 			// Only the fact that the flag was given matters: an explicit
@@ -312,14 +314,44 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	if sawDownload && sawModel {
 		cfg.DownloadOverridesModel = true
 	}
-	// -model on the CLI picks a different model; a parallel carried over
-	// from the file or a profile describes the OLD model and must not leak
-	// into the new one. Reset it to the built-in default ("1") unless
-	// -parallel was given explicitly, which outranks everything as usual.
-	// This mirrors ResolveAlias rule 2, which resets a stale alias in the
-	// same situation.
-	if cfg.ModelSet && !cfg.ParallelSet {
-		cfg.Parallel = "1"
+	// CLI -model/-download выбирает ДРУГУЮ модель. Настройки, описывающие
+	// ПРЕЖНЮЮ модель из файла/профиля, не должны в неё протекать:
+	//   - parallel: слоты прежней модели (существующее правило);
+	//   - mmproj/mmprojUrl: чужой проектор роняет llama-server на загрузке
+	//     («завершился до готовности»);
+	//   - overrideKV: метаданные прежней модели (tokenizer.ggml.pre и др.)
+	//     молча ломают токенизацию новой; CLI-флага нет — сброс всегда;
+	//   - spec-*: драфтер спарен с прежней моделью;
+	//   - явный chatTemplate: шаблон прежней модели; "auto" разрешится
+	//     заново уже для выбранного GGUF.
+	// Явный CLI-флаг побеждает сброс — та же идиома, что у -parallel.
+	if cfg.ModelSet {
+		if !cfg.ParallelSet {
+			cfg.Parallel = "1"
+		}
+		if !given["mmproj"] {
+			cfg.Mmproj = ""
+		}
+		if !given["mmproj-url"] {
+			cfg.MmprojURL = ""
+		}
+		cfg.OverrideKV = nil
+		if !given["spec-type"] {
+			cfg.SpecType = ""
+		}
+		if !given["spec-draft-model"] {
+			cfg.SpecDraftModel = ""
+		}
+		if !given["spec-draft-n-max"] {
+			cfg.SpecDraftNMax = ""
+		}
+		if !given["spec-draft-ngl"] {
+			cfg.SpecDraftNGL = ""
+		}
+		if !given["chat-template"] {
+			cfg.ChatTemplate = "auto"
+			cfg.ChatTemplateSet = false
+		}
 	}
 	// --- auto mode: the planner profile is self-contained ---
 	//

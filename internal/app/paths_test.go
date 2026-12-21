@@ -10,6 +10,30 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 )
 
+func TestResolvePaths_MmprojTextArchWarns(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "llama-server")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	model := filepath.Join(home, "text-model.gguf")
+	writeMinimalGGUF(t, model, "qwen4exp")
+	mm := filepath.Join(home, "mmproj.gguf")
+	if err := os.WriteFile(mm, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultConfig()
+	cfg.ServerBin, cfg.Model, cfg.Mmproj, cfg.ChatTemplate = bin, model, mm, ""
+	var stderr strings.Builder
+	_, code := ResolvePaths(cfg, home, &strings.Builder{}, &stderr)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (warning must not fail)", code)
+	}
+	if !strings.Contains(stderr.String(), "qwen4exp") {
+		t.Errorf("mismatch warning missing: %q", stderr.String())
+	}
+}
+
 // writeMinimalGGUF writes a GGUF v3 header declaring only general.architecture.
 // It mirrors the gguf package's test builder but lives here so the app package
 // stays independent of gguf's unexported test helpers.

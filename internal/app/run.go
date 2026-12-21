@@ -150,6 +150,10 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		if _, ok := cfg.Profiles[cfg.Alias]; !ok {
 			cp := *cfg
 			cp.Profiles = nil
+			cp.ProfileDescriptions = nil
+			cp.RouterMode = false
+			cp.RestartMode = false
+			cp.ClearSlack()
 			cfg.Profiles[cfg.Alias] = &cp
 		}
 	}

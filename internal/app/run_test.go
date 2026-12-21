@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,6 +23,33 @@ func TestRun_Version(t *testing.T) {
 	}
 	if strings.TrimSpace(out.String()) != testVersion {
 		t.Errorf("out = %q, want %q", out.String(), testVersion)
+	}
+}
+
+type presetCapturingRunner struct{ preset *[]byte }
+
+func (r presetCapturingRunner) Command(name string, args ...string) *exec.Cmd {
+	for i, a := range args {
+		if a == "--models-preset" && i+1 < len(args) {
+			*r.preset, _ = os.ReadFile(args[i+1])
+		}
+	}
+	return exec.Command("sh", "-c", "exit 0")
+}
+func (r presetCapturingRunner) LookPath(file string) (string, error) { return file, nil }
+
+func TestRun_CLIModelImplicitProfileReachesPreset(t *testing.T) {
+	home := serverHomeWithConfig(t, `{"profiles": {"coder": {"alias": "coder"}}}`)
+	var out, errb bytes.Buffer
+	var preset []byte
+	code := Run([]string{"-config", filepath.Join(home, "config.json"), "-server",
+		"-model", "~/GGUF/gpt-oss-20b-Q5_K_M.gguf"},
+		&out, &errb, presetCapturingRunner{preset: &preset}, "1.5.3-test")
+	if code != 0 {
+		t.Fatalf("Run = %d (stderr=%s)", code, errb.String())
+	}
+	if !strings.Contains(string(preset), "[gpt-oss-20b-Q5_K_M]") {
+		t.Errorf("implicit -model profile missing from preset:\n%s", preset)
 	}
 }
 

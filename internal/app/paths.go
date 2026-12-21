@@ -91,6 +91,15 @@ func ResolvePaths(cfg *config.Config, home string, stdout, stderr io.Writer) (Re
 		p.Mmproj = mmprojPath
 	}
 
+	// Обратная проверка (как в -doctor): проектор задан, а архитектура
+	// не из известных vision-семейств. Мягкое предупреждение: список
+	// консервативен, часть vision-моделей использует текстовые архитектуры.
+	if cfg.Mmproj != "" || cfg.MmprojURL != "" {
+		if arch := gguf.Architecture(p.Model); arch != "" && !gguf.IsVisionArchitecture(arch) {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMmprojArchMismatch, arch))
+		}
+	}
+
 	// Vision-capability warning: when the model declares a known vision
 	// architecture but no projector is configured (neither -mmproj nor
 	// -mmproj-url), image blocks reach the server with nothing able to
