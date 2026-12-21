@@ -175,6 +175,11 @@ OpenAI-совместимым API:
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
   "modelsMax": "1",
+  "slack": {
+    "enabled": false,
+    "channel": "C....",
+    "allowedUsers": ["U..."]
+  },
   "modelsAutoload": true,
   "switchTool": false,
   "profiles": {

@@ -172,6 +172,11 @@ Priority: `-key` flag → `LLAMA_RUNNER_OPENAI_KEY` → `OPENAI_API_KEY` →
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
   "modelsMax": "1",
+  "slack": {
+    "enabled": false,
+    "channel": "C....",
+    "allowedUsers": ["U..."]
+  },
   "modelsAutoload": true,
   "switchTool": false,
   "profiles": {
