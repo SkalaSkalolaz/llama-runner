@@ -4,6 +4,39 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.14.1
+
+### Fixed
+- **CLI `-model` no longer leaks settings bound to the previous model.**
+  When `-model` (or `-download`) is given on the command line, the config
+  file / profile describes the OLD model, and its settings must not carry
+  over to the new one:
+  - `mmproj` / `mmprojUrl` — a foreign projector crashes llama-server at
+    load ("exited before ready");
+  - `overrideKV` — previous model metadata (`tokenizer.ggml.pre` etc.)
+    silently breaks tokenization of the new model; there is no CLI flag for
+    it, so it is always reset;
+  - `spec-*` — the draft model is paired with the previous model;
+  - explicit `chatTemplate` — template of the previous model; `"auto"` is
+    re-resolved for the selected GGUF.
+  An explicit CLI flag still wins over the reset — the same idiom as the
+  existing `-parallel` rule.
+- **Implicit profile from a CLI `-model` no longer inherits router/Slack
+  state.** `app.Run` now clears `ProfileDescriptions`, `RouterMode`,
+  `RestartMode` and Slack settings on the synthesized profile, so it does
+  not pick up router or Slack configuration from the root config.
+
+### Added
+- `app.ResolvePaths` warns (soft, non-fatal) when a projector is configured
+  but the model architecture is not a known vision family — mirrors the
+  `-doctor` check.
+- Regression tests: `internal/cli/model_reset_test.go` (reset semantics,
+  explicit-flag precedence, no-reset without `-model`), plus cases in
+  `internal/app/paths_test.go` and `internal/app/run_test.go`.
+
+### Changed
+- Version bumped to `1.14.1` in `cmd/llama-runner/main.go`.
+
 ## v1.14.0
 
 ### Added
