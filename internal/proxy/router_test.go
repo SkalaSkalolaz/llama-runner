@@ -327,3 +327,57 @@ func TestRouter_NoAutoloadQueryWhenAutoloadEnabled(t *testing.T) {
 		t.Errorf("query = %q, want no autoload param", up.queries[0])
 	}
 }
+
+func TestRouter_InternalModelEndpoint(t *testing.T) {
+	up := newRouterUpstream(t)
+	h := &proxyHandler{
+		llamaServerURL: up.srv.URL,
+		cfg: &config.Config{
+			RouterMode: true,
+			Alias:      "qwen4-coder",
+			Profiles: map[string]*config.Config{
+				"qwen4-coder": {},
+				"qwen4-deep":  {},
+			},
+		},
+		localClient: up.srv.Client(),
+	}
+	h.initRouterState([]string{"qwen4-coder", "qwen4-deep"})
+
+	// Before any switch: the launch alias is active.
+	w := httptest.NewRecorder()
+	h.handleInternalModel(w, httptest.NewRequest("GET", "/internal/model", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("code = %d, body = %s", w.Code, w.Body.String())
+	}
+	var resp map[string]any
+	json.NewDecoder(w.Body).Decode(&resp)
+	if resp["active"] != "qwen4-coder" {
+		t.Errorf("active = %v, want qwen4-coder", resp["active"])
+	}
+
+	// After a switch: the new alias is reported.
+	w = httptest.NewRecorder()
+	h.handleInternalSwitch(w, httptest.NewRequest("POST", "/internal/switch",
+		strings.NewReader(`{"alias":"qwen4-deep"}`)))
+	w = httptest.NewRecorder()
+	h.handleInternalModel(w, httptest.NewRequest("GET", "/internal/model", nil))
+	json.NewDecoder(w.Body).Decode(&resp)
+	if resp["active"] != "qwen4-deep" {
+		t.Errorf("active = %v after switch, want qwen4-deep", resp["active"])
+	}
+}
+
+func TestRouter_InternalModelRequiresGet(t *testing.T) {
+	h := &proxyHandler{
+		cfg: &config.Config{RouterMode: true, Alias: "x"},
+	}
+	h.initRouterState([]string{"x"})
+
+	w := httptest.NewRecorder()
+	h.handleInternalModel(w, httptest.NewRequest("POST", "/internal/model", nil))
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("code = %d, want 405", w.Code)
+	}
+}

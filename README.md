@@ -57,6 +57,8 @@ go build -o llama-runner ./cmd/llama-runner
   vision-capable providers
 - **Vision diagnostics:** `-doctor` warns when a vision model lacks a projector or when
   a projector is set for a non-vision architecture
+- **Slack integration:** `-slack` — Socket Mode bot: run notifications and remote
+  control in auto mode, chat interface to the local model otherwise
 - **Model alias:** `-alias` sets llama-server `--alias` and Claude Code `/model` entry
 - **Chat template:** `-chat-template "auto"` or explicit path
 - **Reasoning control:** `-reasoning` and `-reasoning-budget`
@@ -128,6 +130,15 @@ go build -o llama-runner ./cmd/llama-runner
 | `-models-dir` | | Directory of INI presets (instead of `--models-preset`) |
 | `-sleep-idle-seconds` | | Sleep after N seconds idle |
 | `-switch-tool` | `false` | MCP tool `switch_model` for LLM |
+
+### Slack
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-slack` | `false` | Enable Slack integration (Socket Mode bot) |
+| `-slack-token` | `$SLACK_BOT_TOKEN` | Bot token (`xoxb-`) |
+| `-slack-app-token` | `$SLACK_APP_TOKEN` | App-level token (`xapp-`, Socket Mode) |
+| `-slack-channel` | `#llama-runner` | Channel for notifications |
+| `-slack-allowed-users` | | Comma-separated user IDs allowed to control the bot |
 
 ## Hybrid Mode
 
@@ -253,6 +264,42 @@ where a model change fully restarts llama-server.
 Allows the LLM to switch models automatically via MCP tool call.
 Incompatible with `-restart` (rejected by validation).
 
+## Slack Integration
+
+`-slack` starts a Socket Mode bot (outbound WebSocket — no inbound ports,
+safe behind NAT/firewall). The bot works in two modes:
+
+- **AUTO** (with `-p auto`): run notifications (step started/finished, run
+  completed) and remote control — `/llama status|pause|resume|abort|retry|skip`.
+  There is no `switch` command: the orchestrator owns the model, each step
+  runs on its planned model.
+- **CHAT** (without `-p auto`): chat interface to the local model through the
+  proxy — `/llama ask|chat|model|clear`. Conversation context is kept per
+  Slack thread (FIFO, 20 messages); `/llama clear` drops it.
+
+**Setup (Slack App Manager):**
+1. Create an app, enable **Socket Mode**, generate an app-level token
+   (`xapp-`) with the `connections:write` scope.
+2. Add the `chat:write` bot scope and invite the bot to your channel.
+3. Export the tokens and launch:
+
+```bash
+export SLACK_BOT_TOKEN=xoxb-...
+export SLACK_APP_TOKEN=xapp-...
+./llama-runner -slack -slack-channel "#llama-runner"
+```
+
+**Security:** tokens come only from flags or the environment, never from the
+config file (a token field in the file is ignored with a warning). The
+allowlist (`-slack-allowed-users` / `slack.allowedUsers`) gates every command;
+an empty list allows everyone with a startup warning. Every command is
+audit-logged (user, command, args, time) to stderr. Messages are masked for
+anything that looks like a token (`xoxb-`, `xapp-`, `sk-`).
+
+**Limitations:** `-slack` is incompatible with `-server` and `-plan-only`
+(rejected by validation). A connection failure is a WARNING — llama-runner
+keeps running without the bot.
+
 ## Auto-Download Models
 
 ```bash
@@ -319,6 +366,9 @@ vision capability.
 # Download model and launch
 ./llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf
 
+# Slack bot: notifications and remote control (tokens from the environment)
+./llama-runner -slack -slack-channel "#llama-runner"
+
 # Diagnostics
 ./llama-runner -doctor
 ```
@@ -342,6 +392,7 @@ The alias is resolved once per run (`cli.ResolveAlias`), so llama-server
 |------|----------|
 | `cmd/llama-runner/` | Executable entry point |
 | `internal/` | Implementation packages |
+| `docs/` | Design documents (`slack-integration.md`) |
 | `templates/` | Files installed by `install.sh` |
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |

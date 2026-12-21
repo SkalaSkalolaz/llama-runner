@@ -26,6 +26,7 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/proxy"
 	"github.com/SkalaSkalolaz/llama-runner/internal/routerpreset"
 	"github.com/SkalaSkalolaz/llama-runner/internal/runner"
+	"github.com/SkalaSkalolaz/llama-runner/internal/slack"
 	"github.com/SkalaSkalolaz/llama-runner/internal/update"
 )
 
@@ -75,6 +76,21 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnOpenaiIgnored))
 	}
 
+	// Slack: токены в конфиг-файле игнорируются by design — скажем об этом,
+	// чтобы пользователь не считал, что используются креды из файла.
+	if cfg.SlackTokenInFile {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnSlackTokenInFile))
+	}
+	// Включённый ФАЙЛОМ Slack не должен ломать режимы, где бота обслужить
+	// нечем (-server, -plan-only) и одноразовое обслуживание (-update):
+	// снимаем интеграцию с предупреждением. Явный CLI -slack сохраняет
+	// жёсткую ошибку валидации — это осознанный противоречивый запрос.
+	if cfg.SlackEnabled && !cfg.SlackEnabledFromCLI &&
+		(cfg.ServerOnly || cfg.PlanOnly || cfg.UpdateFlag) {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnSlackDisabledMode))
+		cfg.SlackEnabled = false
+	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgErrHomeDirShort, err))
@@ -94,6 +110,21 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			return 2
 		}
 		if code := downloadModel(cfg, home, stdout, stderr, version); code != 0 {
+			return code
+		}
+	}
+
+	// --- -download-mmproj one-shot pre-step ---
+	// Same shape as -download above, but for the multimodal projector: the
+	// fetched file becomes cfg.Mmproj and is validated by ResolvePaths like
+	// any locally configured projector. Independent of -download (either,
+	// both, or neither may be given).
+	if cfg.DownloadMmproj != "" {
+		if cfg.UpdateFlag {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrDownloadMmprojConflict))
+			return 2
+		}
+		if code := downloadMmproj(cfg, home, stdout, stderr, version); code != 0 {
 			return code
 		}
 	}
@@ -122,6 +153,12 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			cfg.Profiles[cfg.Alias] = &cp
 		}
 	}
+
+	// A CLI -mmproj / -mmproj-url (or a fetched -download-mmproj) must reach
+	// the profile the router actually launches: the INI preset is built from
+	// cfg.Profiles, not from cfg. Runs before the eager profile validation so
+	// a missing projector file prunes the profile with a loud warning.
+	applyCLIProjector(cfg)
 
 	// We pick up the external provider's key ONLY if the external provider
 	// is actually requested. Otherwise a developer with OPENAI_API_KEY in the environment
@@ -397,6 +434,31 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		if swapperImpl != nil {
 			sw = swapperImpl
 		}
+		// Slack AUTO integration: one Control and one StatusInfo for the
+		// whole process (the interactive loop reuses them across runs;
+		// runExecute Resets the Control before each run). The bot is
+		// started once and lives until the process exits; a connection
+		// failure is a WARNING, never fatal (docs §8).
+		var (
+			hooks orchestrator.Hooks
+			ctrl  *orchestrator.Control
+		)
+		if cfg.SlackEnabled {
+			ctrl = orchestrator.NewControl()
+			status := &slack.StatusInfo{}
+			adapter := slack.NewAutoAdapter(ctrl, status)
+			bot, botCancel, berr := startSlackBot(context.Background(), cfg, adapter,
+				slack.ModeAuto, stderr)
+
+			if berr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgSlackConnectFailed, berr))
+				ctrl = nil
+			} else {
+				defer botCancel()
+				hooks = slack.NewEventsHandler(bot, status)
+				ctrl.Alive = bot.Alive
+			}
+		}
 		switch {
 		case cfg.PlanOnly:
 			// Headless dry-run: build the plan, print it, exit. Cleanup
@@ -421,7 +483,7 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 				case <-ctx.Done():
 				}
 			}()
-			return runExecute(ctx, cfg, home, ServerBaseURL(cfg), sw, cmdRunner, stdout, stderr)
+			return runExecute(ctx, cfg, home, ServerBaseURL(cfg), sw, cmdRunner, stdout, stderr, hooks, ctrl)
 
 		default:
 			// Interactive: this is the only auto entry point where "type a
@@ -430,7 +492,7 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			fmt.Fprint(stdout, i18n.TF(i18n.MsgServerReadyAuto))
 			signal.Stop(sigCh)
 			return runInteractive(context.Background(), cfg, home,
-				ServerBaseURL(cfg), sw, cmdRunner, os.Stdin, stdout, stderr)
+				ServerBaseURL(cfg), sw, cmdRunner, os.Stdin, stdout, stderr, hooks, ctrl)
 		}
 	}
 	// --- Local proxy: always in front of Claude Code ---
@@ -500,6 +562,29 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		}
 
 		baseURL = "http://" + proxyAddr
+
+		// --- Slack CHAT integration ---
+		// The bot answers questions against the local model through the
+		// proxy and switches models through the proxy's /internal/switch
+		// (hot swap in router mode, not a server restart). Started once
+		// the proxy is up; a connection failure is a WARNING, never
+		// fatal (docs §8). The cancel stops the bot next to the proxy
+		// shutdown above.
+		if cfg.SlackEnabled {
+			var catalog []string
+			for alias := range cfg.Profiles {
+				catalog = append(catalog, alias)
+			}
+			chatSwapper := newProxySwapper(baseURL, cfg.ProxyToken, catalog)
+			adapter := slack.NewChatAdapter(baseURL, cfg.ProxyToken, chatSwapper)
+			_, botCancel, berr := startSlackBot(context.Background(), cfg, adapter,
+				slack.ModeChat, stderr)
+			if berr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgSlackConnectFailed, berr))
+			} else {
+				defer botCancel()
+			}
+		}
 	}
 	// --- MCP config for Claude Code ---
 	var mcpConfigFile string

@@ -150,6 +150,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 
 	fs.StringVar(&cfg.NGL, "ngl", cfg.NGL, i18n.T(i18n.MsgFlagNgl))
 	fs.StringVar(&cfg.Mmproj, "mmproj", cfg.Mmproj, i18n.T(i18n.MsgFlagMmproj))
+	fs.StringVar(&cfg.MmprojURL, "mmproj-url", cfg.MmprojURL, i18n.T(i18n.MsgFlagMmprojUrl))
 	fs.StringVar(&cfg.Temp, "temp", cfg.Temp, i18n.T(i18n.MsgFlagTemp))
 	fs.StringVar(&cfg.TopP, "top-p", cfg.TopP, i18n.T(i18n.MsgFlagTopP))
 	fs.StringVar(&cfg.CacheTypeK, "cache-type-k", cfg.CacheTypeK, i18n.T(i18n.MsgFlagCacheK))
@@ -164,6 +165,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.StringVar(&cfg.SpecDraftNGL, "spec-draft-ngl", cfg.SpecDraftNGL, i18n.T(i18n.MsgFlagSpecDraftNGL))
 
 	fs.StringVar(&cfg.Download, "download", cfg.Download, i18n.T(i18n.MsgFlagDownload))
+	fs.StringVar(&cfg.DownloadMmproj, "download-mmproj", cfg.DownloadMmproj, i18n.T(i18n.MsgFlagDownloadMmproj))
 
 	fs.BoolVar(&cfg.UpdateFlag, "update", false, i18n.T(i18n.MsgFlagUpdate))
 	fs.StringVar(&cfg.LlamaSrc, "llama-src", cfg.LlamaSrc, i18n.T(i18n.MsgFlagLlamaSrc))
@@ -194,6 +196,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.StringVar(&cfg.OpenAIKey, "key", cfg.OpenAIKey, i18n.T(i18n.MsgFlagKey))
 	fs.StringVar(&cfg.OpenAIModel, "model-openai", cfg.OpenAIModel, i18n.T(i18n.MsgFlagModelOpenai))
 	fs.StringVar(&cfg.OpenAIPath, "openai-path", cfg.OpenAIPath, i18n.T(i18n.MsgFlagOpenaiPath))
+	fs.BoolVar(&cfg.OpenAIVision, "openai-vision", cfg.OpenAIVision, i18n.T(i18n.MsgFlagOpenaiVision))
 	fs.StringVar(&cfg.ProxyAddr, "proxy-addr", cfg.ProxyAddr, i18n.T(i18n.MsgFlagProxyAddr))
 	fs.StringVar(&cfg.ProxyToken, "proxy-token", cfg.ProxyToken, i18n.T(i18n.MsgFlagProxyToken))
 	fs.BoolVar(&cfg.ProxyAllowRemote, "proxy-allow-remote", cfg.ProxyAllowRemote, i18n.T(i18n.MsgFlagProxyAllowRem))
@@ -219,8 +222,35 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.StringVar(&cfg.SleepIdle, "sleep-idle-seconds", cfg.SleepIdle, i18n.T(i18n.MsgFlagSleepIdle))
 	fs.BoolVar(&cfg.SwitchTool, "switch-tool", cfg.SwitchTool, i18n.T(i18n.MsgFlagSwitchTool))
 
+	// Slack integration (-slack). Tokens default to the environment so they
+	// never have to be typed on a command line that lands in shell history;
+	// the flags override the environment. Resolution happens right after
+	// fs.Parse (see ResolveSlackTokens) because the config file may also
+	// carry slack settings that were applied above.
+	fs.BoolVar(&cfg.SlackEnabled, "slack", cfg.SlackEnabled, i18n.T(i18n.MsgFlagSlack))
+	fs.StringVar(&cfg.SlackToken, "slack-token", cfg.SlackToken, i18n.T(i18n.MsgFlagSlackToken))
+	fs.StringVar(&cfg.SlackAppToken, "slack-app-token", cfg.SlackAppToken, i18n.T(i18n.MsgFlagSlackAppToken))
+	fs.StringVar(&cfg.SlackChannel, "slack-channel", cfg.SlackChannel, i18n.T(i18n.MsgFlagSlackChannel))
+	fs.StringVar(&cfg.SlackAllowedUsersRaw, "slack-allowed-users", cfg.SlackAllowedUsersRaw, i18n.T(i18n.MsgFlagSlackAllowedUsers))
+
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+	if extra := fs.Args(); len(extra) > 0 {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnExtraArgs, len(extra)))
+	}
+	// - Slack resolution (after parse, before validation) -
+	// Токены падают обратно в окружение, чтобы не лежать в командной строке;
+	// флаги уже победили файл через дефолты FlagSet. Allowlist резолвится
+	// ниже, после fs.Visit — там известно, задан ли флаг явно.
+
+	if cfg.SlackEnabled {
+		if cfg.SlackToken == "" {
+			cfg.SlackToken = strings.TrimSpace(os.Getenv("SLACK_BOT_TOKEN"))
+		}
+		if cfg.SlackAppToken == "" {
+			cfg.SlackAppToken = strings.TrimSpace(os.Getenv("SLACK_APP_TOKEN"))
+		}
 	}
 	var sawModel, sawDownload, sawCtx bool
 	fs.Visit(func(f *flag.Flag) {
@@ -256,6 +286,11 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			// the post-Visit block below), and keeps its own value even
 			// when the model came from the config file or a profile.
 			cfg.ParallelSet = true
+		case "slack":
+			// Важен сам факт: -slack=false тоже явное намерение.
+			cfg.SlackEnabledFromCLI = true
+		case "slack-allowed-users":
+			cfg.SlackAllowedUsersFromCLI = true
 		case "key":
 			// Only the fact that the flag was given matters: it is what lets
 			// -key "" mean "no authentication" instead of "no key provided".
@@ -263,6 +298,13 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			cfg.OpenAIKeyFromCLI = true
 		}
 	})
+	// Allowlist резолвится ПОСЛЕ fs.Visit: только теперь известно, был ли
+	// -slack-allowed-users задан явно. Явный CLI-список замещает файловый;
+	// пустое значение очищает его (пустой allowlist = разрешено всем,
+	// с WARNING при старте бота).
+	if cfg.SlackAllowedUsersFromCLI {
+		cfg.SlackAllowedUsers = splitUserList(cfg.SlackAllowedUsersRaw)
+	}
 	// -download together with -model: the fetch wins — run() replaces
 	// cfg.Model with the downloaded entry point before anything reads it.
 	// Record the collision so the -v path can warn about the ignored
@@ -344,6 +386,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			if pfc.ChatTemplate != nil {
 				pc.ChatTemplateSet = true
 			}
+			pc.ClearSlack()
 			pc.Profile = name
 			pc.ConfigPath = configPath
 			alias, _ := ResolveAlias(pc)
@@ -366,6 +409,8 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			return nil, err
 		}
 		rootCfg.ConfigPath = configPath
+		rootCfg.ClearSlack()
+
 		if fc.Alias != nil {
 			rootCfg.AliasSet = true // ← КРИТИЧНО: без этого ResolveAlias вернёт "local"
 		}
@@ -397,4 +442,18 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	// (run, proxy, validate) sees a consistent RouterMode.
 	cfg.RouterMode = !cfg.RestartMode && len(cfg.Profiles) > 0
 	return cfg, nil
+}
+
+// splitUserList splits a comma-separated user-ID list (the
+// -slack-allowed-users flag value) into trimmed, non-empty entries. Order is
+// preserved; duplicates are kept (the allowlist check is membership, not
+// uniqueness). An empty or whitespace-only input yields nil.
+func splitUserList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -151,6 +151,7 @@ func newProxyMux(h *proxyHandler) *http.ServeMux {
 	mux.HandleFunc("/v1/messages", h.handleMessages)
 	mux.HandleFunc("/v1/models", h.handleModels)
 	mux.HandleFunc("/internal/switch", h.handleInternalSwitch)
+	mux.HandleFunc("/internal/model", h.handleInternalModel)
 	mux.HandleFunc("/", h.handleOther)
 	mux.HandleFunc("/v1/messages/count_tokens", h.handleOther)
 	mux.HandleFunc("/v1/models/", h.handleOther)
@@ -197,13 +198,16 @@ func (h *proxyHandler) logf(format string, args ...any) {
 }
 
 // convert runs the Anthropic→OpenAI request conversion with options derived
-// from cfg (image blocks are only mapped when a vision projector is
-// configured via -mmproj) and logs the result under -v: a one-line summary of
-// the converted request, a preview of each role=tool message, and a note
-// listing dropped content blocks (thinking has no OpenAI equivalent; image
-// needs -mmproj). The conversion statistics make silent data loss visible.
+// from cfg (image blocks are only mapped when the request can actually be
+// served with vision: a local mmproj projector, or an external provider
+// explicitly declared vision-capable via -openai-vision) and logs the result
+// under -v: a one-line summary of the converted request, a preview of each
+// role=tool message, and a note listing dropped content blocks (thinking has
+// no OpenAI equivalent; image needs -mmproj or -openai-vision). The
+// conversion statistics make silent data loss visible.
 func (h *proxyHandler) convert(req map[string]any) (map[string]any, error) {
-	opts := convert.ConvertOptions{ImagesToOpenAI: h.cfg != nil && h.cfg.Mmproj != ""}
+	opts := convert.ConvertOptions{ImagesToOpenAI: h.cfg != nil &&
+		(h.cfg.Mmproj != "" || h.cfg.MmprojURL != "" || h.cfg.OpenAIVision)}
 	out, st, err := convert.ConvertRequest(req, opts)
 	if err != nil {
 		return out, err

@@ -61,6 +61,10 @@ func DefaultConfig() *Config {
 		// with almost no free VRAM — --fit then strips its GPU layers or the load
 		// fails outright. Pin 1 so the router evicts BEFORE spawning.
 		ModelsMax: "1",
+		// Slack: the default notification channel. Tokens have no default —
+		// they must come from flags or the environment (SLACK_BOT_TOKEN /
+		// SLACK_APP_TOKEN); see the Slack fields in Config.
+		SlackChannel: "#llama-runner",
 	}
 }
 
@@ -103,6 +107,7 @@ type FileConfig struct {
 	// Extra llama.cpp
 	NGL          *string `json:"ngl,omitempty"`
 	Mmproj       *string `json:"mmproj,omitempty"`
+	MmprojURL    *string `json:"mmprojUrl,omitempty"`
 	Temp         *string `json:"temp,omitempty"`
 	TopP         *string `json:"topP,omitempty"`
 	CacheTypeK   *string `json:"cacheTypeK,omitempty"`
@@ -124,6 +129,9 @@ type FileConfig struct {
 	// Auto-download: composite "<local-dir><url>" value; when set in the
 	// file or a profile the model is fetched before launch (see -download).
 	Download *string `json:"download,omitempty"`
+	// DownloadMmproj: same composite form for the multimodal projector
+	// (see -download-mmproj).
+	DownloadMmproj *string `json:"downloadMmproj,omitempty"`
 
 	// Update
 	LlamaSrc      *string `json:"llamaSrc,omitempty"`
@@ -163,6 +171,7 @@ type FileConfig struct {
 	OpenAIKey     *string `json:"openaiKey,omitempty"` // not recommended; prefer env / credentials
 	OpenAIModel   *string `json:"modelOpenai,omitempty"`
 	OpenAIPath    *string `json:"openaiPath,omitempty"`
+	OpenAIVision  *bool   `json:"openaiVision,omitempty"`
 
 	// Proxy
 	ProxyAddr        *string `json:"proxyAddr,omitempty"`
@@ -178,6 +187,28 @@ type FileConfig struct {
 	Preflight *bool `json:"preflight,omitempty"`
 	// StreamOutput prints each step's live output to the terminal.
 	StreamOutput *bool `json:"streamOutput,omitempty"`
+
+	// Slack integration (-slack). Tokens are deliberately absent: secrets
+	// live only in flags or the environment (SLACK_BOT_TOKEN / SLACK_APP_TOKEN).
+	// If a token field appears in the file it is ignored with a warning (see
+	// ApplyFileConfig).
+	Slack *FileSlackConfig `json:"slack,omitempty"`
+}
+
+// FileSlackConfig is the JSON schema of the "slack" section. Every field is a
+// pointer: nil means "absent from the file", so the overlay only touches what
+// the user actually set — the same rule as the rest of FileConfig.
+type FileSlackConfig struct {
+	Enabled      *bool     `json:"enabled,omitempty"`
+	Channel      *string   `json:"channel,omitempty"`
+	AllowedUsers *[]string `json:"allowedUsers,omitempty"`
+
+	// Token и AppToken принимаются парсером ТОЛЬКО чтобы зафиксировать их
+	// наличие: секреты никогда не читаются из файла. В Config они не
+	// копируются; ApplyFileConfig помечает попытку в cfg.SlackTokenInFile,
+	// а run() печатает MsgWarnSlackTokenInFile.
+	Token    *string `json:"token,omitempty"`
+	AppToken *string `json:"appToken,omitempty"`
 }
 
 // ApplyFileConfig overlays the set (non-nil) fields of fc onto cfg; nil
@@ -218,6 +249,7 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 
 	set(&cfg.NGL, fc.NGL)
 	set(&cfg.Mmproj, fc.Mmproj)
+	set(&cfg.MmprojURL, fc.MmprojURL)
 	set(&cfg.Temp, fc.Temp)
 	set(&cfg.TopP, fc.TopP)
 	set(&cfg.CacheTypeK, fc.CacheTypeK)
@@ -236,6 +268,7 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	set(&cfg.SpecDraftNGL, fc.SpecDraftNGL)
 
 	set(&cfg.Download, fc.Download)
+	set(&cfg.DownloadMmproj, fc.DownloadMmproj)
 
 	set(&cfg.LlamaSrc, fc.LlamaSrc)
 	set(&cfg.InstallPrefix, fc.InstallPrefix)
@@ -268,6 +301,7 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	set(&cfg.OpenAIKey, fc.OpenAIKey)
 	set(&cfg.OpenAIModel, fc.OpenAIModel)
 	set(&cfg.OpenAIPath, fc.OpenAIPath)
+	setB(&cfg.OpenAIVision, fc.OpenAIVision)
 
 	set(&cfg.ProxyAddr, fc.ProxyAddr)
 	set(&cfg.ProxyToken, fc.ProxyToken)
@@ -276,6 +310,19 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	setB(&cfg.RepoMap, fc.RepoMap)
 	setB(&cfg.Preflight, fc.Preflight)
 	setB(&cfg.StreamOutput, fc.StreamOutput)
+
+	if fc.Slack != nil {
+		setB(&cfg.SlackEnabled, fc.Slack.Enabled)
+		set(&cfg.SlackChannel, fc.Slack.Channel)
+		if fc.Slack.AllowedUsers != nil {
+			cfg.SlackAllowedUsers = *fc.Slack.AllowedUsers
+		}
+		// Секреты из файла игнорируются, но не молча: факт запоминается,
+		// предупреждение печатает run() (у overlay нет writer'а).
+		if fc.Slack.Token != nil || fc.Slack.AppToken != nil {
+			cfg.SlackTokenInFile = true
+		}
+	}
 
 	set(&cfg.ModelsMax, fc.ModelsMax)
 	set(&cfg.ModelsMemMargin, fc.ModelsMemoryMargin)

@@ -94,6 +94,11 @@ func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 	if paths.Mmproj != "" {
 		args = append(args, "--mmproj", paths.Mmproj)
 	}
+	// --mmproj-url is a URL, not a local path: forwarded verbatim from cfg
+	// (no path resolution), so llama-server fetches the projector at load.
+	if cfg.MmprojURL != "" {
+		args = append(args, "--mmproj-url", cfg.MmprojURL)
+	}
 
 	if cfg.SpecType != "" {
 		args = append(args, "--spec-type", cfg.SpecType)

@@ -95,13 +95,15 @@ func Generate(profiles map[string]*config.Config, root *config.Config, home stri
 			}
 		}
 
-		// Mmproj
+		// Mmproj: local file (existence-checked like chat-template) or URL.
 		if pc.Mmproj != "" {
-			mmPath, err := resolveAbsPath(pc.Mmproj, home)
-			if err == nil {
-				fmt.Fprintf(&b, "mmproj = %s\n", mmPath)
+			if mmPath, err := resolveAbsPath(pc.Mmproj, home); err == nil {
+				if st, serr := os.Stat(mmPath); serr == nil && st.Mode().IsRegular() {
+					fmt.Fprintf(&b, "mmproj = %s\n", mmPath)
+				}
 			}
 		}
+		writeKV(&b, "mmproj-url", pc.MmprojURL)
 
 		// OverrideKV: comma-separated list
 		if len(pc.OverrideKV) > 0 {

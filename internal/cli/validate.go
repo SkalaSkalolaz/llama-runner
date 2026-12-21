@@ -125,6 +125,38 @@ func ValidateConfig(cfg *config.Config) error {
 	if cfg.SwitchTool && cfg.RestartMode {
 		return i18n.Errorv(i18n.MsgErrSwitchToolRestart)
 	}
+	// Slack: the bot needs both tokens to connect via Socket Mode. They may
+	// come from flags or the environment (resolved in ParseFlagsWithHome), so
+	// by here an empty value means "nowhere to find it" — a hard error rather
+	// than a bot that silently never connects.
+	if cfg.SlackEnabled {
+		if strings.TrimSpace(cfg.SlackToken) == "" {
+			return i18n.Errorv(i18n.MsgErrSlackTokenRequired)
+		}
+		if strings.TrimSpace(cfg.SlackAppToken) == "" {
+			return i18n.Errorv(i18n.MsgErrSlackAppTokenReq)
+		}
+ 
+		// Формат ловит сдвиг аргументов ("-slack-app-token export xapp-...")
+		// до запуска llama-server: иначе мусор уходит в apps.connections.open
+		// и всплывает как непонятный invalid_auth уже посреди прогона.
+		if !strings.HasPrefix(cfg.SlackToken, "xoxb-") {
+			return i18n.Errorv(i18n.MsgErrSlackTokenFormat, "-slack-token", "xoxb-")
+		}
+		if !strings.HasPrefix(cfg.SlackAppToken, "xapp-") {
+			return i18n.Errorv(i18n.MsgErrSlackTokenFormat, "-slack-app-token", "xapp-")
+		}
+		// The bot serves the orchestrator (AUTO) or the proxy (CHAT). MODE 1
+		// (-server) has neither, and -plan-only exits before the bot could
+		// connect — both combinations are rejected outright rather than
+		// starting a bot that can never do anything.
+		if cfg.ServerOnly {
+			return i18n.Errorv(i18n.MsgErrSlackServerOnly)
+		}
+		if cfg.PlanOnly {
+			return i18n.Errorv(i18n.MsgErrSlackPlanOnly)
+		}
+	}
 	return nil
 }
 

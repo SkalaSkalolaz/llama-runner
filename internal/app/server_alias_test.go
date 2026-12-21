@@ -188,3 +188,19 @@ func TestRun_ServerMode_ProfileParallelApplies(t *testing.T) {
 		t.Errorf("--parallel 8 missing from: %s", joined)
 	}
 }
+
+func TestRun_ServerMode_FileSlackDisabledWithWarning(t *testing.T) {
+	t.Setenv("SLACK_BOT_TOKEN", "")
+	t.Setenv("SLACK_APP_TOKEN", "")
+	home := serverHomeWithConfig(t,
+		`{"slack":{"enabled":true,"channel":"C123"},"model":"~/GGUF/gpt-oss-20b-Q5_K_M.gguf"}`)
+	var out, errb bytes.Buffer
+	code := Run([]string{"-config", filepath.Join(home, "config.json"), "-server"},
+		&out, &errb, recordingRunner{log: &argLog{}}, "1.5.3-test")
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (file-enabled Slack must not break -server); stderr=%s", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "Slack") {
+		t.Errorf("expected the disabled-mode warning, stderr=%q", errb.String())
+	}
+}

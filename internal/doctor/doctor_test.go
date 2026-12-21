@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -229,5 +230,142 @@ func TestRunDoctor_ExpandsTildeInCommand(t *testing.T) {
 	}
 	if !strings.Contains(out, model) || !strings.Contains(out, serverBin) {
 		t.Errorf("в команде нет абсолютных путей: %s", out)
+	}
+}
+
+// --- vision compatibility warnings ---
+
+// writeMinimalGGUF writes a GGUF v3 header declaring only general.architecture,
+// mirroring the app package's test builder so doctor stays independent of
+// gguf's unexported test helpers.
+func writeMinimalGGUF(t *testing.T, path, arch string) {
+	t.Helper()
+	var b []byte
+	b = append(b, []byte("GGUF")...)
+	b = binary.LittleEndian.AppendUint32(b, 3) // version
+	b = binary.LittleEndian.AppendUint64(b, 0) // tensor_count
+	b = binary.LittleEndian.AppendUint64(b, 1) // kv_count
+	key := "general.architecture"
+	b = binary.LittleEndian.AppendUint64(b, uint64(len(key)))
+	b = append(b, key...)
+	b = binary.LittleEndian.AppendUint32(b, 8) // type: STRING
+	b = binary.LittleEndian.AppendUint64(b, uint64(len(arch)))
+	b = append(b, arch...)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func doctorBase(t *testing.T, dir, modelArch string) (*config.Config, string) {
+	t.Helper()
+	model := filepath.Join(dir, "model.gguf")
+	writeMinimalGGUF(t, model, modelArch)
+	serverBin := filepath.Join(dir, "llama-server")
+	if err := os.WriteFile(serverBin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultConfig()
+	cfg.Model = model
+	cfg.ServerBin = serverBin
+	cfg.ServerOnly = true
+	cfg.ChatTemplate = ""
+	return cfg, model
+}
+
+// A vision-architecture model without mmproj must produce the "images will be
+// dropped" warning but keep the exit code at 0 (compatibility is a WARNING,
+// not a failure).
+func TestRunDoctor_VisionModelNoMmproj_Warns(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	cfg, _ := doctorBase(t, dir, "qwen3vl")
+
+	var stdout, stderr bytes.Buffer
+	code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (warning must not fail doctor)\nstdout=%s\nstderr=%s",
+			code, stdout.String(), stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "qwen3vl") || !strings.Contains(out, "mmproj") {
+		t.Errorf("stdout missing vision warning naming the architecture and mmproj: %s", out)
+	}
+}
+
+// mmproj set while the model declares a non-vision architecture must produce
+// the mismatch warning (with the generic-architecture caveat), exit 0.
+func TestRunDoctor_MmprojTextArch_WarnsMismatch(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	cfg, _ := doctorBase(t, dir, "qwen4exp")
+	mmproj := filepath.Join(dir, "mmproj.gguf")
+	if err := os.WriteFile(mmproj, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Mmproj = mmproj
+
+	var stdout, stderr bytes.Buffer
+	code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout=%s\nstderr=%s",
+			code, stdout.String(), stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "qwen4exp") {
+		t.Errorf("stdout missing mismatch warning naming the architecture: %s", out)
+	}
+}
+
+// A vision model WITH mmproj, and a text model WITHOUT mmproj, must produce
+// no vision warning at all.
+func TestRunDoctor_NoVisionWarningWhenConsistent(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+
+	t.Run("vision+mmproj", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg, _ := doctorBase(t, dir, "qwen3vl")
+		mmproj := filepath.Join(dir, "mmproj.gguf")
+		if err := os.WriteFile(mmproj, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg.Mmproj = mmproj
+		var stdout, stderr bytes.Buffer
+		code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("code = %d, want 0", code)
+		}
+		if strings.Contains(stdout.String(), "предупреждение") {
+			t.Errorf("unexpected warning for a consistent vision setup: %s", stdout.String())
+		}
+	})
+
+	t.Run("text+no-mmproj", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg, _ := doctorBase(t, dir, "qwen4exp")
+		var stdout, stderr bytes.Buffer
+		code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("code = %d, want 0", code)
+		}
+		if strings.Contains(stdout.String(), "предупреждение") {
+			t.Errorf("unexpected warning for a text model without mmproj: %s", stdout.String())
+		}
+	})
+}
+
+// A vision model with -mmproj-url must NOT warn: the projector IS configured,
+// just fetched by the server at load time (matches ResolvePaths).
+func TestRunDoctor_VisionModelMmprojURL_NoWarning(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	cfg, _ := doctorBase(t, dir, "qwen3vl")
+	cfg.MmprojURL = "https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf"
+	var stdout, stderr bytes.Buffer
+	code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
+	}
+	if strings.Contains(stdout.String(), "предупреждение") {
+		t.Errorf("false vision warning with mmproj-url set: %s", stdout.String())
 	}
 }

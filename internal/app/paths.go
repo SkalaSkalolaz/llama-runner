@@ -8,6 +8,7 @@ import (
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
+	"github.com/SkalaSkalolaz/llama-runner/internal/gguf"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 )
 
@@ -88,6 +89,19 @@ func ResolvePaths(cfg *config.Config, home string, stdout, stderr io.Writer) (Re
 			return p, 1
 		}
 		p.Mmproj = mmprojPath
+	}
+
+	// Vision-capability warning: when the model declares a known vision
+	// architecture but no projector is configured (neither -mmproj nor
+	// -mmproj-url), image blocks reach the server with nothing able to
+	// process them and are dropped (counted only under -v). Warn — never
+	// fail — so a text-only launch of a vision model still works, and the
+	// user can add -mmproj to enable image input. Unknown architectures
+	// produce no warning (see gguf.IsVisionArchitecture).
+	if cfg.Mmproj == "" && cfg.MmprojURL == "" {
+		if arch := gguf.Architecture(p.Model); gguf.IsVisionArchitecture(arch) {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnVisionNoMmproj, arch))
+		}
 	}
 
 	if cfg.SpecDraftModel != "" {

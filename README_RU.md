@@ -59,6 +59,8 @@ go build -o llama-runner ./cmd/llama-runner
   для внешних vision-провайдеров
 - **Диагностика vision:** `-doctor` предупреждает, когда vision-модель не имеет проектора
   или когда проектор установлен для не-vision архитектуры
+- **Интеграция со Slack:** `-slack` — бот Socket Mode: уведомления о ходе выполнения
+  и удалённое управление в auto-режиме, чат-интерфейс к локальной модели иначе
 - **Алиас модели:** `-alias` устанавливает `--alias` llama-server и запись `/model` Claude Code
 - **Чат-шаблон:** `-chat-template "auto"` или явный путь
 - **Управление размышлениями:** `-reasoning` и `-reasoning-budget`
@@ -130,6 +132,15 @@ go build -o llama-runner ./cmd/llama-runner
 | `-models-dir` | | Директория INI-пресетов (вместо `--models-preset`) |
 | `-sleep-idle-seconds` | | Засыпание через N секунд простоя |
 | `-switch-tool` | `false` | MCP-инструмент `switch_model` для LLM |
+
+### Slack
+| Флаг | По умолчанию | Описание |
+|------|--------------|----------|
+| `-slack` | `false` | Включить интеграцию со Slack (бот Socket Mode) |
+| `-slack-token` | `$SLACK_BOT_TOKEN` | Bot token (`xoxb-`) |
+| `-slack-app-token` | `$SLACK_APP_TOKEN` | App-level token (`xapp-`, Socket Mode) |
+| `-slack-channel` | `#llama-runner` | Канал для уведомлений |
+| `-slack-allowed-users` | | Список user ID через запятую, которым разрешено управлять ботом |
 
 ## Гибридный режим
 
@@ -256,6 +267,42 @@ INI-пресета, без остановки процесса. Ключ `-resta
 Позволяет LLM переключать модели автоматически через MCP tool call.
 Несовместим с `-restart` (отклоняется валидацией).
 
+## Интеграция со Slack
+
+`-slack` запускает бота в Socket Mode (исходящий WebSocket — без входящих
+портов, безопасно за NAT/firewall). Бот работает в двух режимах:
+
+- **AUTO** (с `-p auto`): уведомления о ходе выполнения (шаг начат/завершён,
+  прогон завершён) и удалённое управление — `/llama status|pause|resume|abort|retry|skip`.
+  Команды `switch` нет: моделью владеет оркестратор, каждый шаг исполняется
+  на своей модели из плана.
+- **CHAT** (без `-p auto`): чат-интерфейс к локальной модели через прокси —
+  `/llama ask|chat|model|clear`. Контекст диалога хранится по тредам Slack
+  (FIFO, 20 сообщений); `/llama clear` его сбрасывает.
+
+**Настройка (Slack App Manager):**
+1. Создайте приложение, включите **Socket Mode**, сгенерируйте app-level
+   токен (`xapp-`) со scope `connections:write`.
+2. Добавьте бот-скилл `chat:write` и пригласите бота в канал.
+3. Экспортируйте токены и запустите:
+
+```bash
+export SLACK_BOT_TOKEN=xoxb-...
+export SLACK_APP_TOKEN=xapp-...
+./llama-runner -slack -slack-channel "#llama-runner"
+```
+
+**Безопасность:** токены только из флагов или окружения, никогда из
+конфиг-файла (поле token в файле игнорируется с предупреждением). Allowlist
+(`-slack-allowed-users` / `slack.allowedUsers`) ограничивает все команды;
+пустой список разрешает всем с предупреждением при старте. Каждая команда
+аудитируется (пользователь, команда, аргументы, время) в stderr. Сообщения
+маскируются на всё, похожее на токен (`xoxb-`, `xapp-`, `sk-`).
+
+**Ограничения:** `-slack` несовместим с `-server` и `-plan-only` (отклоняется
+валидацией). Ошибка подключения — WARNING, llama-runner продолжает работу
+без бота.
+
 ## Автозагрузка моделей
 
 ```bash
@@ -324,6 +371,9 @@ Gemma 3, Gemma 3n, Gemma 4.
 # Скачать модель и запустить
 ./llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf
 
+# Slack-бот: уведомления и удалённое управление (токены из окружения)
+./llama-runner -slack -slack-channel "#llama-runner"
+
 # Диагностика
 ./llama-runner -doctor
 ```
@@ -347,6 +397,7 @@ llama-server, карточка WebUI и запись `/model` Claude Code все
 |------|------------|
 | `cmd/llama-runner/` | Точка входа исполняемого файла |
 | `internal/` | Пакеты реализации |
+| `docs/` | Дизайн-документы (`slack-integration.md`) |
 | `templates/` | Файлы, устанавливаемые `install.sh` |
 | `templates/agents/` | `AGENTS.md`, `workflow-policy.md` (EN/RU) |
 | `examples/` | `config.example.json` |

@@ -364,3 +364,25 @@ func TestBuildRouterArgs_AutoloadFlag(t *testing.T) {
 		t.Errorf("ModelsAutoload=false: got %v, want --no-models-autoload", args)
 	}
 }
+
+func TestBuildServerArgs_MmprojUrl(t *testing.T) {
+	cfg := &config.Config{Host: "127.0.0.1", Port: "8080", Tools: "all",
+		CtxSize: "16384", BatchSize: "512", UbatchSize: "128",
+		FlashAttn: "auto", Parallel: "1",
+		MmprojURL: "https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf"}
+	args := BuildServerArgs(cfg, ServerPaths{Model: "/m.gguf"})
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--mmproj-url "+cfg.MmprojURL) {
+		t.Errorf("args missing --mmproj-url passthrough\nfull: %s", joined)
+	}
+	if strings.Contains(joined, "--mmproj ") {
+		t.Errorf("--mmproj should not be present when only the URL is set\nfull: %s", joined)
+	}
+
+	// Empty MmprojURL must not emit the flag.
+	cfg.MmprojURL = ""
+	args = BuildServerArgs(cfg, ServerPaths{Model: "/m.gguf"})
+	if strings.Contains(strings.Join(args, " "), "--mmproj-url") {
+		t.Errorf("--mmproj-url must not be present when empty\nfull: %s", strings.Join(args, " "))
+	}
+}

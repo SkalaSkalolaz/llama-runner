@@ -32,7 +32,8 @@ import (
 // are deliberately not started in this mode.
 func runInteractive(ctx context.Context, cfg *config.Config, home, baseURL string,
 	sw orchestrator.Swapper, cmdRunner runner.CommandRunner,
-	stdin io.Reader, stdout, stderr io.Writer) int {
+	stdin io.Reader, stdout, stderr io.Writer,
+	hooks orchestrator.Hooks, ctrl *orchestrator.Control) int {
 
 	scanner := bufio.NewScanner(stdin)
 	// A single task line may carry a paragraph; the default 64 KiB
@@ -102,7 +103,7 @@ func runInteractive(ctx context.Context, cfg *config.Config, home, baseURL strin
 		// outer config pristine across iterations.
 		taskCfg := *cfg
 		taskCfg.Task = task
-		code := runExecute(execCtx, &taskCfg, home, baseURL, sw, cmdRunner, stdout, stderr)
+		code := runExecute(execCtx, &taskCfg, home, baseURL, sw, cmdRunner, stdout, stderr, hooks, ctrl)
 		signal.Stop(execSig)
 		cancel()
 

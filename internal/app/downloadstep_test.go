@@ -207,3 +207,74 @@ func TestDownloadModel_PassesTokenFromEnv(t *testing.T) {
 		})
 	}
 }
+
+// --- -download-mmproj ---
+
+func TestDownloadMmproj_RewiresConfig(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	payload := []byte("mmproj-bytes")
+	ts := newDownloadTestServer(t, map[string][]byte{"/mmproj-model-f16.gguf": payload})
+	dir := t.TempDir()
+	cfg := &config.Config{
+		DownloadMmproj: dir + string(filepath.Separator) + ts.server.URL + "/mmproj-model-f16.gguf",
+	}
+	var out, errb bytes.Buffer
+	if code := downloadMmproj(cfg, "/home/unused", &out, &errb, "7.7.7"); code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errb.String())
+	}
+	if want := filepath.Join(dir, "mmproj-model-f16.gguf"); cfg.Mmproj != want {
+		t.Errorf("cfg.Mmproj = %q, want %q", cfg.Mmproj, want)
+	}
+	if cfg.DownloadMmproj != "" {
+		t.Errorf("cfg.DownloadMmproj must be reset, got %q", cfg.DownloadMmproj)
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "mmproj-model-f16.gguf")); serr != nil {
+		t.Errorf("downloaded projector missing: %v", serr)
+	}
+}
+
+func TestDownloadMmproj_BadSpec_ExitsTwo(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	cfg := &config.Config{DownloadMmproj: "~/GGUF/"}
+	var out, errb bytes.Buffer
+	if code := downloadMmproj(cfg, "/home/unused", &out, &errb, "7.7.7"); code != 2 {
+		t.Fatalf("code = %d, want 2 (stderr=%q)", code, errb.String())
+	}
+}
+
+func TestRun_DownloadMmprojWithUpdate_ExitsTwo(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LC_ALL", "C")
+	dir := t.TempDir() + string(filepath.Separator)
+	var out, errb bytes.Buffer
+	code := Run([]string{"-download-mmproj", dir + "https://example.com/mmproj.gguf", "-update"}, &out, &errb, fakeRunner{}, testVersion)
+	if code != 2 {
+		t.Fatalf("code = %d, want 2", code)
+	}
+	if !strings.Contains(errb.String(), "not compatible") {
+		t.Errorf("stderr = %q, want the conflict message", errb.String())
+	}
+}
+
+// A successful -download-mmproj lets the launch continue; with no llama-server
+// binary in the sandboxed HOME the run ends at path validation (exit 1),
+// which also proves the fetched projector did not break the pre-step.
+func TestRun_DownloadMmprojThenLaunch_ReachesPathValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LC_ALL", "C")
+	payload := []byte("mmproj-bytes")
+	ts := newDownloadTestServer(t, map[string][]byte{"/mmproj.gguf": payload})
+	dir := t.TempDir()
+
+	var out, errb bytes.Buffer
+	code := Run([]string{"-download-mmproj", dir + string(filepath.Separator) + ts.server.URL + "/mmproj.gguf"}, &out, &errb, fakeRunner{}, testVersion)
+	if code != 1 {
+		t.Fatalf("code = %d, want 1 (stderr=%q)", code, errb.String())
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "mmproj.gguf")); serr != nil {
+		t.Errorf("downloaded projector missing: %v", serr)
+	}
+	if !strings.Contains(errb.String(), "llama-server not found") {
+		t.Errorf("stderr = %q, want the server-binary failure", errb.String())
+	}
+}

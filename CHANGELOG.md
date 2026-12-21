@@ -4,6 +4,52 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.14.0
+
+### Added
+- **Slack integration (`-slack`)** — two-way Socket Mode bot (outbound
+  WebSocket, no inbound ports):
+  - New CLI flags: `-slack`, `-slack-token` (`SLACK_BOT_TOKEN`),
+    `-slack-app-token` (`SLACK_APP_TOKEN`), `-slack-channel` (default
+    `#llama-runner`), `-slack-allowed-users`.
+  - New config section `slack` (`enabled`, `channel`, `allowedUsers`);
+    tokens are deliberately absent from the config file — secrets live only
+    in flags or the environment.
+  - New package `internal/slack/` — Socket Mode bot with two modes:
+    - **AUTO** (with `-p auto`): orchestrator run notifications (step
+      started/finished, run completed) and remote control
+      (`/llama status|pause|resume|abort|retry|skip`); no `switch` command —
+      the orchestrator owns the model.
+    - **CHAT** (without `-p auto`): chat interface to the local model through
+      the proxy (`/llama ask|chat|model|clear`) with per-thread conversation
+      context (FIFO, 20 messages).
+  - New `orchestrator.Hooks` (run lifecycle events) and `orchestrator.Control`
+    (thread-safe pause/resume/abort/retry/skip, `Reset` between runs) wired
+    into `runExecute`/`runInteractive`.
+  - New proxy endpoint `GET /internal/model` — the active model alias
+    (read-side companion of `/internal/switch`).
+  - New `internal/app/proxyswapper.go` — CHAT-mode model switching through
+    the proxy's `/internal/switch` (hot swap, not a server restart).
+  - Audit logging: every command is logged (user, command, args, time) to
+    stderr before the allowlist check.
+  - Validation: `-slack` is rejected with `-server` and `-plan-only` (the bot
+    would have nothing to serve).
+
+### Changed
+- `internal/cli/usage.go` — help text updated with the Slack flag group (RU + EN).
+- `internal/i18n/messages.go` — new message keys for the Slack integration.
+- `internal/app/run.go` — starts the Slack bot in both AUTO and CHAT branches.
+- `internal/app/execute.go`, `internal/app/interactive.go` — accept
+  `orchestrator.Hooks` and `*orchestrator.Control` and pass them to the
+  orchestrator.
+- `internal/proxy/proxy.go` — registered `GET /internal/model`.
+- `internal/proxy/router.go` — added `handleInternalModel`.
+- `go.mod` / `go.sum` — added `github.com/slack-go/slack v0.36.0` (confirmed
+  by the user).
+- **Documentation updates** — README.md and README_RU.md updated with the
+  "Slack Integration" section, flag table, and examples;
+  `docs/slack-integration.md` design document; CHANGELOG entry.
+
 ## v1.13.0
 
 ### Added

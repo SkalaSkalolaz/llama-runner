@@ -175,3 +175,48 @@ func TestGenerate_SkipsEmptyFields(t *testing.T) {
 		t.Error("empty fields should be skipped")
 	}
 }
+
+func TestGenerate_Mmproj(t *testing.T) {
+	home := t.TempDir()
+	mm := filepath.Join(home, "mmproj-F16.gguf")
+	if err := os.WriteFile(mm, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	profiles := map[string]*config.Config{
+		"vision": {Model: "/models/v.gguf", Mmproj: "~/mmproj-F16.gguf"},
+		"broken": {Model: "/models/b.gguf", Mmproj: "~/absent.gguf"},
+		"text":   {Model: "/models/t.gguf"},
+	}
+	out, err := Generate(profiles, nil, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "mmproj = "+mm) {
+		t.Errorf("existing mmproj not emitted with absolute path:\n%s", s)
+	}
+	if strings.Contains(s, "absent.gguf") {
+		t.Errorf("missing mmproj file must be skipped, not written:\n%s", s)
+	}
+	if n := strings.Count(s, "mmproj = "); n != 1 {
+		t.Errorf("mmproj lines = %d, want exactly 1 (text profile has none):\n%s", n, s)
+	}
+}
+
+func TestGenerate_MmprojUrl(t *testing.T) {
+	const url = "https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf"
+	profiles := map[string]*config.Config{
+		"vision": {Model: "/models/v.gguf", MmprojURL: url},
+	}
+	out, err := Generate(profiles, nil, "/home/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "mmproj-url = "+url) {
+		t.Errorf("mmproj-url not emitted verbatim:\n%s", s)
+	}
+	if strings.Contains(s, "mmproj = ") {
+		t.Errorf("no local mmproj expected when only the URL is set:\n%s", s)
+	}
+}

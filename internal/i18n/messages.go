@@ -66,6 +66,7 @@ const (
 	MsgFlagVerbose         = "flag_v"
 	MsgFlagNgl             = "flag_ngl"
 	MsgFlagMmproj          = "flag_mmproj"
+	MsgFlagMmprojUrl       = "flag_mmproj_url"
 	MsgFlagTemp            = "flag_temp"
 	MsgFlagTopP            = "flag_top_p"
 	MsgFlagCacheK          = "flag_cache_type_k"
@@ -79,6 +80,7 @@ const (
 	MsgFlagSpecDraftNMax   = "flag_spec_draft_n_max"
 	MsgFlagSpecDraftNGL    = "flag_spec_draft_ngl"
 	MsgFlagDownload        = "flag_download"
+	MsgFlagDownloadMmproj  = "flag_download_mmproj"
 	MsgFlagUpdate          = "flag_update"
 	MsgFlagLlamaSrc        = "flag_llama_src"
 	MsgFlagInstallPrefix   = "flag_install_prefix"
@@ -99,6 +101,7 @@ const (
 	MsgFlagMcpStrict       = "flag_mcp_strict"
 	MsgFlagVersion         = "flag_version"
 	MsgFlagOpenai          = "flag_openai"
+	MsgFlagOpenaiVision    = "flag_openai_vision"
 	MsgFlagKey             = "flag_key"
 	MsgFlagModelOpenai     = "flag_model_openai"
 	MsgFlagOpenaiPath      = "flag_openai_path"
@@ -121,6 +124,8 @@ const (
 	MsgBinNotFound             = "bin_not_found"
 	MsgModelNotFound           = "model_not_found"
 	MsgMmprojNotFound          = "mmproj_not_found"
+	MsgWarnVisionNoMmproj      = "warn_vision_no_mmproj"
+	MsgWarnMmprojArchMismatch  = "warn_mmproj_arch_mismatch"
 	MsgDraftNotFound           = "draft_not_found"
 	MsgTemplateAutoDetected    = "template_auto_detected"
 	MsgErrHomeDirShort         = "err_home_dir_short"
@@ -215,6 +220,7 @@ const (
 	MsgErrDownloadNoURL          = "err_download_no_url"
 	MsgErrDownloadNoDir          = "err_download_no_dir"
 	MsgErrDownloadUpdateConflict = "err_download_update_conflict"
+	MsgErrDownloadMmprojConflict = "err_download_mmproj_conflict"
 	MsgWarnDownloadOverrides     = "warn_download_overrides"
 	MsgWarnDownloadShardNotFirst = "warn_download_shard_not_first"
 	MsgDownloadStarting          = "download_starting"
@@ -282,6 +288,7 @@ const (
 	MsgProxyUpstream     = "proxy_upstream_line"
 	MsgProxyUsage        = "proxy_usage_line"
 	MsgProxyDropped      = "proxy_dropped_blocks"
+	MsgProxyVisionNoProj = "proxy_vision_no_projector"
 	MsgSummaryUnknown    = "summary_unknown"
 	MsgSummaryMessages   = "summary_messages"
 	MsgErrUnknownProfile = "err_unknown_profile"
@@ -356,6 +363,54 @@ const (
 	MsgErrSwitchToolRestart = "err_switch_tool_restart"
 
 	MsgWarnOpenaiForcesRestart = "warn_openai_forces_restart"
+
+	// --- Slack integration (internal/slack, internal/cli, internal/config) ---
+	MsgFlagSlack             = "flag_slack"
+	MsgFlagSlackToken        = "flag_slack_token"
+	MsgFlagSlackAppToken     = "flag_slack_app_token"
+	MsgFlagSlackChannel      = "flag_slack_channel"
+	MsgFlagSlackAllowedUsers = "flag_slack_allowed_users"
+	MsgErrSlackTokenRequired = "err_slack_token_required"
+	MsgErrSlackTokenFormat   = "err_slack_token_format"
+	MsgWarnExtraArgs         = "warn_extra_args"
+	MsgSlackAppTokenRejected = "slack_app_token_rejected"
+	MsgErrSlackAppTokenReq   = "err_slack_app_token_required"
+	MsgErrSlackServerOnly    = "err_slack_server_only"
+	MsgErrSlackPlanOnly      = "err_slack_plan_only"
+	MsgErrSlackSwitchAuto    = "err_slack_switch_auto"
+	MsgWarnSlackNoUsers      = "warn_slack_no_users"
+	MsgWarnSlackTokenInFile  = "warn_slack_token_in_file"
+	MsgWarnSlackDisabledMode = "warn_slack_disabled_mode"
+	MsgSlackStarting         = "slack_starting"
+	MsgSlackConnected        = "slack_connected"
+	MsgSlackConnectFailed    = "slack_connect_failed"
+	MsgSlackReconnecting     = "slack_reconnecting"
+	MsgSlackUnauthorized     = "slack_unauthorized"
+	MsgSlackHelpAuto         = "slack_help_auto"
+	MsgSlackHelpChat         = "slack_help_chat"
+	MsgSlackWelcomeAuto      = "slack_welcome_auto"
+	MsgSlackWelcomeChat      = "slack_welcome_chat"
+	MsgSlackRunStarted       = "slack_run_started"
+	MsgSlackStepStarted      = "slack_step_started"
+	MsgSlackStepOK           = "slack_step_ok"
+	MsgSlackStepFailed       = "slack_step_failed"
+	MsgSlackRunCompleted     = "slack_run_completed"
+	MsgSlackStatus           = "slack_status"
+	MsgSlackStatusNone       = "slack_status_none"
+	MsgSlackPaused           = "slack_paused"
+	MsgSlackResumed          = "slack_resumed"
+	MsgSlackAborted          = "slack_aborted"
+	MsgSlackRetryQueued      = "slack_retry_queued"
+	MsgSlackSkipQueued       = "slack_skip_queued"
+	MsgSlackModelSwitched    = "slack_model_switched"
+	MsgSlackThinking         = "slack_thinking"
+	MsgSlackAskError         = "slack_ask_error"
+	MsgSlackModelsList       = "slack_models_list"
+	MsgSlackCleared          = "slack_cleared"
+	MsgSlackUnknownCommand   = "slack_unknown_command"
+	MsgSlackMissingArg       = "slack_missing_arg"
+	MsgSlackNoTask           = "slack_no_task"
+	MsgSlackAudit            = "slack_audit"
 )
 
 // messages is the complete translation catalog: one entry per key with the
@@ -469,6 +524,7 @@ var messages = map[string]i18nMessage{
 	MsgFlagVerbose:         {"печатать команду", "print the command before launch"},
 	MsgFlagNgl:             {"число слоёв на GPU", "number of layers on GPU"},
 	MsgFlagMmproj:          {"путь к mmproj", "path to mmproj"},
+	MsgFlagMmprojUrl:       {"URL проектора (mmproj): llama-server скачает его при загрузке (--mmproj-url)", "projector (mmproj) URL: llama-server downloads it at load time (--mmproj-url)"},
 	MsgFlagTemp:            {"температура", "temperature"},
 	MsgFlagTopP:            {"top-p", "top-p"},
 	MsgFlagCacheK:          {"тип K-кэша", "K-cache type"},
@@ -482,6 +538,7 @@ var messages = map[string]i18nMessage{
 	MsgFlagSpecDraftNMax:   {"n-max драфтера", "draft n-max"},
 	MsgFlagSpecDraftNGL:    {"ngl драфтера", "draft ngl"},
 	MsgFlagDownload:        {"загрузить модель: <директория><URL> (например ~/GGUF/https://huggingface.co/…)", "download a model: <dir><URL> (e.g. ~/GGUF/https://huggingface.co/…)"},
+	MsgFlagDownloadMmproj:  {"загрузить проектор (mmproj): <директория><URL> (например ~/GGUF/https://huggingface.co/…/mmproj-model-f16.gguf)", "download a multimodal projector (mmproj): <dir><URL> (e.g. ~/GGUF/https://huggingface.co/…/mmproj-model-f16.gguf)"},
 	MsgFlagUpdate:          {"обновить llama.cpp", "update llama.cpp"},
 	MsgFlagLlamaSrc:        {"путь к исходникам", "path to llama.cpp sources"},
 	MsgFlagInstallPrefix:   {"префикс установки", "install prefix"},
@@ -502,6 +559,7 @@ var messages = map[string]i18nMessage{
 	MsgFlagMcpStrict:       {"strict-mcp-config", "strict-mcp-config"},
 	MsgFlagVersion:         {"показать версию", "show version"},
 	MsgFlagOpenai:          {"URL OpenAI-совместимого API", "OpenAI-compatible API URL"},
+	MsgFlagOpenaiVision:    {"внешний OpenAI-провайдер поддерживает изображения (блоки image конвертируются в image_url)", "the external OpenAI provider accepts images (image blocks are converted to image_url)"},
 	MsgFlagKey:             {"API-ключ для внешнего провайдера (\"none\" или \"\" — работать без ключа)", "API key for the external provider (\"none\" or \"\" = no authentication)"},
 	MsgFlagModelOpenai:     {"Название модели у внешнего провайдера", "model name at the external provider"},
 	MsgFlagOpenaiPath:      {"путь к chat/completions у внешнего провайдера (\"\" — без суффикса, для OVH Kepler / VLM.run)", "path to chat/completions at the external provider (\"\" — no suffix, for OVH Kepler / VLM.run)"},
@@ -516,67 +574,69 @@ var messages = map[string]i18nMessage{
 	MsgFlagMaxRetries:      {"повторы провалившегося шага: 0..5 (0 — выключено)", "retries for a failed step: 0..5 (0 — disabled)"},
 
 	// --- Launch flow ---
-	MsgWarnOpenaiIgnored:    {"предупреждение: -openai/-key/-model-openai игнорируются в режиме -server", "warning: -openai/-key/-model-openai are ignored in -server mode"},
-	MsgErrBinAbs:            {"не удалось определить абсолютный путь llama-server: %v", "failed to determine absolute llama-server path: %v"},
-	MsgErrModelAbs:          {"не удалось определить абсолютный путь модели: %v", "failed to determine absolute model path: %v"},
-	MsgErrMmprojAbs:         {"не удалось определить абсолютный путь mmproj: %v", "failed to determine absolute mmproj path: %v"},
-	MsgErrDraftAbs:          {"не удалось определить абсолютный путь spec-draft-model: %v", "failed to determine absolute spec-draft-model path: %v"},
-	MsgBinNotFound:          {"llama-server не найден по пути %q: %v", "llama-server not found at %q: %v"},
-	MsgModelNotFound:        {"модель не найдена по пути %q: %v", "model not found at %q: %v"},
-	MsgMmprojNotFound:       {"mmproj не найден по пути %q: %v", "mmproj not found at %q: %v"},
-	MsgDraftNotFound:        {"spec-draft-model не найден по пути %q: %v", "spec-draft-model not found at %q: %v"},
-	MsgTemplateAutoDetected: {"Автоопределение шаблона: qwen → %s", "Auto-detected template: qwen → %s"},
-	MsgErrHomeDirShort:      {"не удалось получить домашний каталог: %v", "failed to get home directory: %v"},
-	MsgErrResolved:          {"ошибка: %v", "error: %v"},
-	MsgWarnTemplateAuto:     {"предупреждение: автоматически выбранный шаблон %q недоступен; использую шаблон из GGUF", "warning: automatically selected template %q is unavailable; using the template embedded in the GGUF"},
-	MsgLdLibPathAlready:     {"LD_LIBRARY_PATH для llama-server: %s (уже содержит %s)", "LD_LIBRARY_PATH for llama-server: %s (already contains %s)"},
-	MsgLdLibPath:            {"LD_LIBRARY_PATH для llama-server: %s", "LD_LIBRARY_PATH for llama-server: %s"},
-	MsgErrWorkDirAbs:        {"не удалось определить абсолютный путь рабочей директории: %v", "failed to determine absolute working directory path: %v"},
-	MsgErrWorkDirUnavail:    {"рабочая директория %q недоступна: %v", "working directory %q is unavailable: %v"},
-	MsgErrLogDirCreate:      {"не удалось создать каталог для логов %q: %v", "failed to create log directory %q: %v"},
-	MsgErrLogOpenRotating:   {"не удалось открыть ротируемый лог-файл %q: %v", "failed to open rotating log file %q: %v"},
-	MsgErrLogOpen:           {"не удалось открыть лог-файл %q: %v", "failed to open log file %q: %v"},
-	MsgErrLogChmod:          {"не удалось установить права доступа к лог-файлу %q: %v", "failed to set log file permissions %q: %v"},
-	MsgWorkDirLine:          {"Рабочая директория: %s", "Working directory: %s"},
-	MsgCommandLine:          {"Команда: %s %s", "Command: %s %s"},
-	MsgServerLogFile:        {"Логи llama-server: %s", "llama-server logs: %s"},
-	MsgStartingServer:       {"Запуск llama-server на %s:%s ...", "Starting llama-server on %s:%s ..."},
-	MsgMcpCommandLine:       {"MCP-сервер: SEARCH_ENABLED=true mcp-search-server --addr %s", "MCP server: SEARCH_ENABLED=true mcp-search-server --addr %s"},
-	MsgErrMcpStart:          {"ошибка запуска mcp-search-server: %v", "failed to start mcp-search-server: %v"},
-	MsgErrServerStart:       {"ошибка запуска сервера: %v", "failed to start the server: %v"},
-	MsgServerExitErr:        {"сервер завершился с ошибкой: %v", "the server exited with an error: %v"},
-	MsgServerDone:           {"llama-server завершён.", "llama-server has finished."},
-	MsgWaitingReady:         {"Ожидание готовности сервера (%s), таймаут %v ...", "Waiting for the server to become ready (%s), timeout %v ..."},
-	MsgServerReady:          {"llama-server готов. Запуск Claude Code...", "llama-server is ready. Starting Claude Code..."},
-	MsgWarnProxyExposure:    {"предупреждение: прокси слушает не-loopback адрес %s без аутентификации — любой в сети может использовать ваш платный ключ. Задайте -proxy-token (и тот же токен в Claude Code) или явный -proxy-allow-remote.", "warning: the proxy listens on the non-loopback address %s without authentication — anyone on the network can use your paid key. Set -proxy-token (and the same token in Claude Code) or an explicit -proxy-allow-remote."},
-	MsgStartingProxy:        {"Запуск прокси на %s (llama → %s, openai → %s)", "Starting the proxy on %s (llama → %s, openai → %s)"},
-	MsgStartingProxyLocal:   {"Запуск прокси на %s (все запросы → %s)", "Starting the proxy on %s (all requests → %s)"},
-	MsgProxyLogFile:         {"Логи прокси: %s", "Proxy logs: %s"},
-	MsgWarnProxyLogDisabled: {"предупреждение: не удалось открыть лог-файл для [proxy] — логи прокси отключены, чтобы не портить TUI Claude Code", "warning: could not open the [proxy] log file — proxy logging is disabled to avoid corrupting the Claude Code TUI"},
-	MsgErrProxyStart:        {"ошибка запуска прокси: %v", "failed to start the proxy: %v"},
-	MsgProxyNotUp:           {"прокси не поднялся: %v", "the proxy did not come up: %v"},
-	MsgWaitingMcpReady:      {"Ожидание готовности MCP-сервера (%s) ...", "Waiting for the MCP server to become ready (%s) ..."},
-	MsgWarnMcpNotReady:      {"предупреждение: mcp-search-server не готов: %v\nClaude Code будет запущен без web_search.", "warning: mcp-search-server is not ready: %v\nClaude Code will start without web_search."},
-	MsgWarnMcpConfigWrite:   {"предупреждение: не удалось создать MCP-конфиг: %v", "warning: failed to create the MCP config: %v"},
-	MsgMcpConfigLine:        {"MCP-конфиг: %s (url=%s, type=http)", "MCP config: %s (url=%s, type=http)"},
-	MsgErrMcpAddrInvalid:    {"некорректный -mcp-addr %q: %v", "invalid -mcp-addr %q: %v"},
-	MsgClaudeNotFound:       {"Claude Code не найден (%q): %v", "Claude Code not found (%q): %v"},
-	MsgClaudeTtyRedirect:    {"Claude Code: stdio перенаправлен в /dev/tty (родительские stdout/stderr — не TTY)", "Claude Code: stdio redirected to /dev/tty (parent stdout/stderr are not a TTY)"},
-	MsgWarnNoTty:            {"предупреждение: stdout/stderr не TTY, /dev/tty недоступен — Claude Code может не запуститься интерактивно", "warning: stdout/stderr are not a TTY and /dev/tty is unavailable — Claude Code may fail to start interactively"},
-	MsgClaudeArgsLine:       {"Claude Code args: %v", "Claude Code args: %v"},
-	MsgClaudeRunLine:        {"Claude Code: %s (cwd=%s)", "Claude Code: %s (cwd=%s)"},
-	MsgErrClaudeDirAbs:      {"не удалось определить абсолютный путь claude-dir: %v", "failed to determine absolute claude-dir path: %v"},
-	MsgErrClaudeDirUnavail:  {"claude-dir %q недоступна: %v", "claude-dir %q is unavailable: %v"},
-	MsgAnthropicBaseURL:     {"ANTHROPIC_BASE_URL=%s", "ANTHROPIC_BASE_URL=%s"},
-	MsgAnthropicTokenHidden: {"ANTHROPIC_AUTH_TOKEN=<configured via -proxy-token, hidden>", "ANTHROPIC_AUTH_TOKEN=<configured via -proxy-token, hidden>"},
-	MsgErrClaudeStart:       {"ошибка запуска Claude Code: %v", "failed to start Claude Code: %v"},
-	MsgClaudeExitCode:       {"Claude Code завершён с кодом %d. Останавливаем llama-server...", "Claude Code exited with code %d. Stopping llama-server..."},
-	MsgClaudeExitErr:        {"Claude Code завершился с ошибкой: %v", "Claude Code exited with an error: %v"},
-	MsgClaudeDone:           {"Claude Code завершён. Останавливаем llama-server...", "Claude Code has finished. Stopping llama-server..."},
-	MsgDone:                 {"Готово.", "Done."},
-	MsgSignalReceived:       {"\nПолучен сигнал %v — останавливаем дочерние процессы...", "\nReceived signal %v — stopping child processes..."},
-	MsgSignalRepeatEscalate: {"\nПовторный сигнал %v — эскалация без ожидания", "\nRepeated signal %v — escalating without waiting"},
-	MsgEscalation:           {"\nЭскалация: %s", "\nEscalation: %s"},
+	MsgWarnOpenaiIgnored:      {"предупреждение: -openai/-key/-model-openai игнорируются в режиме -server", "warning: -openai/-key/-model-openai are ignored in -server mode"},
+	MsgErrBinAbs:              {"не удалось определить абсолютный путь llama-server: %v", "failed to determine absolute llama-server path: %v"},
+	MsgErrModelAbs:            {"не удалось определить абсолютный путь модели: %v", "failed to determine absolute model path: %v"},
+	MsgErrMmprojAbs:           {"не удалось определить абсолютный путь mmproj: %v", "failed to determine absolute mmproj path: %v"},
+	MsgErrDraftAbs:            {"не удалось определить абсолютный путь spec-draft-model: %v", "failed to determine absolute spec-draft-model path: %v"},
+	MsgBinNotFound:            {"llama-server не найден по пути %q: %v", "llama-server not found at %q: %v"},
+	MsgModelNotFound:          {"модель не найдена по пути %q: %v", "model not found at %q: %v"},
+	MsgMmprojNotFound:         {"mmproj не найден по пути %q: %v", "mmproj not found at %q: %v"},
+	MsgWarnVisionNoMmproj:     {"предупреждение: архитектура модели %q — vision, но mmproj не задан; блоки изображений будут отброшены. Укажите проектор: -mmproj <projector.gguf>", "warning: model architecture %q is vision, but no mmproj is set; image blocks will be dropped. Provide a projector: -mmproj <projector.gguf>"},
+	MsgWarnMmprojArchMismatch: {"предупреждение: mmproj задан, но архитектура модели %q не относится к известным vision-семействам; проверьте, что проектор соответствует модели (некоторые vision-модели используют обычные текстовые архитектуры)", "warning: mmproj is set, but the model architecture %q is not a known vision family; verify the projector matches the model (some vision models use generic text architectures)"},
+	MsgDraftNotFound:          {"spec-draft-model не найден по пути %q: %v", "spec-draft-model not found at %q: %v"},
+	MsgTemplateAutoDetected:   {"Автоопределение шаблона: qwen → %s", "Auto-detected template: qwen → %s"},
+	MsgErrHomeDirShort:        {"не удалось получить домашний каталог: %v", "failed to get home directory: %v"},
+	MsgErrResolved:            {"ошибка: %v", "error: %v"},
+	MsgWarnTemplateAuto:       {"предупреждение: автоматически выбранный шаблон %q недоступен; использую шаблон из GGUF", "warning: automatically selected template %q is unavailable; using the template embedded in the GGUF"},
+	MsgLdLibPathAlready:       {"LD_LIBRARY_PATH для llama-server: %s (уже содержит %s)", "LD_LIBRARY_PATH for llama-server: %s (already contains %s)"},
+	MsgLdLibPath:              {"LD_LIBRARY_PATH для llama-server: %s", "LD_LIBRARY_PATH for llama-server: %s"},
+	MsgErrWorkDirAbs:          {"не удалось определить абсолютный путь рабочей директории: %v", "failed to determine absolute working directory path: %v"},
+	MsgErrWorkDirUnavail:      {"рабочая директория %q недоступна: %v", "working directory %q is unavailable: %v"},
+	MsgErrLogDirCreate:        {"не удалось создать каталог для логов %q: %v", "failed to create log directory %q: %v"},
+	MsgErrLogOpenRotating:     {"не удалось открыть ротируемый лог-файл %q: %v", "failed to open rotating log file %q: %v"},
+	MsgErrLogOpen:             {"не удалось открыть лог-файл %q: %v", "failed to open log file %q: %v"},
+	MsgErrLogChmod:            {"не удалось установить права доступа к лог-файлу %q: %v", "failed to set log file permissions %q: %v"},
+	MsgWorkDirLine:            {"Рабочая директория: %s", "Working directory: %s"},
+	MsgCommandLine:            {"Команда: %s %s", "Command: %s %s"},
+	MsgServerLogFile:          {"Логи llama-server: %s", "llama-server logs: %s"},
+	MsgStartingServer:         {"Запуск llama-server на %s:%s ...", "Starting llama-server on %s:%s ..."},
+	MsgMcpCommandLine:         {"MCP-сервер: SEARCH_ENABLED=true mcp-search-server --addr %s", "MCP server: SEARCH_ENABLED=true mcp-search-server --addr %s"},
+	MsgErrMcpStart:            {"ошибка запуска mcp-search-server: %v", "failed to start mcp-search-server: %v"},
+	MsgErrServerStart:         {"ошибка запуска сервера: %v", "failed to start the server: %v"},
+	MsgServerExitErr:          {"сервер завершился с ошибкой: %v", "the server exited with an error: %v"},
+	MsgServerDone:             {"llama-server завершён.", "llama-server has finished."},
+	MsgWaitingReady:           {"Ожидание готовности сервера (%s), таймаут %v ...", "Waiting for the server to become ready (%s), timeout %v ..."},
+	MsgServerReady:            {"llama-server готов. Запуск Claude Code...", "llama-server is ready. Starting Claude Code..."},
+	MsgWarnProxyExposure:      {"предупреждение: прокси слушает не-loopback адрес %s без аутентификации — любой в сети может использовать ваш платный ключ. Задайте -proxy-token (и тот же токен в Claude Code) или явный -proxy-allow-remote.", "warning: the proxy listens on the non-loopback address %s without authentication — anyone on the network can use your paid key. Set -proxy-token (and the same token in Claude Code) or an explicit -proxy-allow-remote."},
+	MsgStartingProxy:          {"Запуск прокси на %s (llama → %s, openai → %s)", "Starting the proxy on %s (llama → %s, openai → %s)"},
+	MsgStartingProxyLocal:     {"Запуск прокси на %s (все запросы → %s)", "Starting the proxy on %s (all requests → %s)"},
+	MsgProxyLogFile:           {"Логи прокси: %s", "Proxy logs: %s"},
+	MsgWarnProxyLogDisabled:   {"предупреждение: не удалось открыть лог-файл для [proxy] — логи прокси отключены, чтобы не портить TUI Claude Code", "warning: could not open the [proxy] log file — proxy logging is disabled to avoid corrupting the Claude Code TUI"},
+	MsgErrProxyStart:          {"ошибка запуска прокси: %v", "failed to start the proxy: %v"},
+	MsgProxyNotUp:             {"прокси не поднялся: %v", "the proxy did not come up: %v"},
+	MsgWaitingMcpReady:        {"Ожидание готовности MCP-сервера (%s) ...", "Waiting for the MCP server to become ready (%s) ..."},
+	MsgWarnMcpNotReady:        {"предупреждение: mcp-search-server не готов: %v\nClaude Code будет запущен без web_search.", "warning: mcp-search-server is not ready: %v\nClaude Code will start without web_search."},
+	MsgWarnMcpConfigWrite:     {"предупреждение: не удалось создать MCP-конфиг: %v", "warning: failed to create the MCP config: %v"},
+	MsgMcpConfigLine:          {"MCP-конфиг: %s (url=%s, type=http)", "MCP config: %s (url=%s, type=http)"},
+	MsgErrMcpAddrInvalid:      {"некорректный -mcp-addr %q: %v", "invalid -mcp-addr %q: %v"},
+	MsgClaudeNotFound:         {"Claude Code не найден (%q): %v", "Claude Code not found (%q): %v"},
+	MsgClaudeTtyRedirect:      {"Claude Code: stdio перенаправлен в /dev/tty (родительские stdout/stderr — не TTY)", "Claude Code: stdio redirected to /dev/tty (parent stdout/stderr are not a TTY)"},
+	MsgWarnNoTty:              {"предупреждение: stdout/stderr не TTY, /dev/tty недоступен — Claude Code может не запуститься интерактивно", "warning: stdout/stderr are not a TTY and /dev/tty is unavailable — Claude Code may fail to start interactively"},
+	MsgClaudeArgsLine:         {"Claude Code args: %v", "Claude Code args: %v"},
+	MsgClaudeRunLine:          {"Claude Code: %s (cwd=%s)", "Claude Code: %s (cwd=%s)"},
+	MsgErrClaudeDirAbs:        {"не удалось определить абсолютный путь claude-dir: %v", "failed to determine absolute claude-dir path: %v"},
+	MsgErrClaudeDirUnavail:    {"claude-dir %q недоступна: %v", "claude-dir %q is unavailable: %v"},
+	MsgAnthropicBaseURL:       {"ANTHROPIC_BASE_URL=%s", "ANTHROPIC_BASE_URL=%s"},
+	MsgAnthropicTokenHidden:   {"ANTHROPIC_AUTH_TOKEN=<configured via -proxy-token, hidden>", "ANTHROPIC_AUTH_TOKEN=<configured via -proxy-token, hidden>"},
+	MsgErrClaudeStart:         {"ошибка запуска Claude Code: %v", "failed to start Claude Code: %v"},
+	MsgClaudeExitCode:         {"Claude Code завершён с кодом %d. Останавливаем llama-server...", "Claude Code exited with code %d. Stopping llama-server..."},
+	MsgClaudeExitErr:          {"Claude Code завершился с ошибкой: %v", "Claude Code exited with an error: %v"},
+	MsgClaudeDone:             {"Claude Code завершён. Останавливаем llama-server...", "Claude Code has finished. Stopping llama-server..."},
+	MsgDone:                   {"Готово.", "Done."},
+	MsgSignalReceived:         {"\nПолучен сигнал %v — останавливаем дочерние процессы...", "\nReceived signal %v — stopping child processes..."},
+	MsgSignalRepeatEscalate:   {"\nПовторный сигнал %v — эскалация без ожидания", "\nRepeated signal %v — escalating without waiting"},
+	MsgEscalation:             {"\nЭскалация: %s", "\nEscalation: %s"},
 
 	// --- Update mode ---
 	MsgUpdateSuccess:       {"llama.cpp успешно обновлён и установлен.", "llama.cpp has been updated and installed successfully."},
@@ -603,6 +663,7 @@ var messages = map[string]i18nMessage{
 	MsgErrDownloadNoURL:          {"в -download не найден http(s)-URL", "no http(s) URL found in -download"},
 	MsgErrDownloadNoDir:          {"в -download не указана целевая директория (префикс до URL)", "no target directory in -download (the prefix before the URL)"},
 	MsgErrDownloadUpdateConflict: {"-download несовместим с -update", "-download is not compatible with -update"},
+	MsgErrDownloadMmprojConflict: {"-download-mmproj несовместим с -update", "-download-mmproj is not compatible with -update"},
 	MsgWarnDownloadOverrides:     {"предупреждение: -model игнорируется, потому что задан -download", "warning: -model is ignored because -download is set"},
 	MsgWarnDownloadShardNotFirst: {
 		"  передан шард %d — точка входа будет шард 1",
@@ -681,21 +742,22 @@ var messages = map[string]i18nMessage{
 	MsgAliasSrcDefault:    {"по умолчанию", "default"},
 
 	// --- Proxy ---
-	MsgBodyTooLarge:     {"тело запроса больше %d байт", "request body larger than %d bytes"},
-	MsgInvalidJSON:      {"некорректный JSON: %v", "invalid JSON: %v"},
-	MsgConvertErr:       {"ошибка конвертации: %v", "convert: %v"},
-	MsgOpenaiUpstream:   {"ответ openai: %s", "openai upstream: %s"},
-	MsgStreamingUnsupp:  {"стриминг не поддерживается", "streaming unsupported"},
-	MsgStreamNoDone:     {"поток апстрима завершился без [DONE]", "upstream stream ended before [DONE]"},
-	MsgStreamInterrupte: {"поток апстрима прерван: %v", "upstream stream interrupted: %v"},
-	MsgProxyAuthReject:  {"аутентификация отклонена: %s %s (токен не совпадает или отсутствует)", "auth rejected: %s %s (token mismatch or missing)"},
-	MsgProxyUsage:       {"← использование: input_tokens=%d, output_tokens=%d", "← usage: input_tokens=%d, output_tokens=%d"},
-	MsgUpstreamErr:      {"llama-server: %v", "llama-server: %v"},
-	MsgUpstreamOpenai:   {"openai: %v", "openai: %v"},
-	MsgProxyUpstream:    {"→ апстрим: %s", "→ upstream: %s"},
-	MsgProxyDropped:     {"отброшено блоков: %s (thinking не имеет аналога в OpenAI, image требует -mmproj)", "dropped blocks: %s (thinking has no OpenAI equivalent, image requires -mmproj)"},
-	MsgSummaryUnknown:   {"%d неизвестных", "%d unknown"},
-	MsgSummaryMessages:  {"%d сообщений: system=%v, assistant с tool_calls=%d, tool-ответов=%d, схем инструментов=%d", "%d messages: system=%v, assistant with tool_calls=%d, tool replies=%d, tool schemas=%d"},
+	MsgBodyTooLarge:      {"тело запроса больше %d байт", "request body larger than %d bytes"},
+	MsgInvalidJSON:       {"некорректный JSON: %v", "invalid JSON: %v"},
+	MsgConvertErr:        {"ошибка конвертации: %v", "convert: %v"},
+	MsgOpenaiUpstream:    {"ответ openai: %s", "openai upstream: %s"},
+	MsgStreamingUnsupp:   {"стриминг не поддерживается", "streaming unsupported"},
+	MsgStreamNoDone:      {"поток апстрима завершился без [DONE]", "upstream stream ended before [DONE]"},
+	MsgStreamInterrupte:  {"поток апстрима прерван: %v", "upstream stream interrupted: %v"},
+	MsgProxyAuthReject:   {"аутентификация отклонена: %s %s (токен не совпадает или отсутствует)", "auth rejected: %s %s (token mismatch or missing)"},
+	MsgProxyUsage:        {"← использование: input_tokens=%d, output_tokens=%d", "← usage: input_tokens=%d, output_tokens=%d"},
+	MsgUpstreamErr:       {"llama-server: %v", "llama-server: %v"},
+	MsgUpstreamOpenai:    {"openai: %v", "openai: %v"},
+	MsgProxyUpstream:     {"→ апстрим: %s", "→ upstream: %s"},
+	MsgProxyDropped:      {"отброшено блоков: %s (thinking не имеет аналога в OpenAI, image требует -mmproj)", "dropped blocks: %s (thinking has no OpenAI equivalent, image requires -mmproj)"},
+	MsgProxyVisionNoProj: {"запрос содержит изображения, но у активной модели %q нет проектора (mmproj) — изображение не будет обработано", "request contains images, but the active model %q has no projector (mmproj) — the image will not be processed"},
+	MsgSummaryUnknown:    {"%d неизвестных", "%d unknown"},
+	MsgSummaryMessages:   {"%d сообщений: system=%v, assistant с tool_calls=%d, tool-ответов=%d, схем инструментов=%d", "%d messages: system=%v, assistant with tool_calls=%d, tool replies=%d, tool schemas=%d"},
 	MsgErrUnknownProfile: {
 		"профиль %q отсутствует в каталоге",
 		"profile %q is not in the catalog",
@@ -791,4 +853,67 @@ var messages = map[string]i18nMessage{
 		"предупреждение: -openai автоматически включает -restart (горячая замена не поддерживает внешний провайдер)",
 		"warning: -openai automatically enables -restart (hot swap does not support external providers)",
 	},
+
+	// --- Slack integration ---
+	MsgFlagSlack:             {"включить интеграцию со Slack (бот Socket Mode: уведомления и удалённое управление)", "enable Slack integration (Socket Mode bot: notifications and remote control)"},
+	MsgFlagSlackToken:        {"Slack bot token (xoxb-...); по умолчанию из переменной SLACK_BOT_TOKEN", "Slack bot token (xoxb-...); defaults to the SLACK_BOT_TOKEN environment variable"},
+	MsgFlagSlackAppToken:     {"Slack app-level token (xapp-...) для Socket Mode; по умолчанию из SLACK_APP_TOKEN", "Slack app-level token (xapp-...) for Socket Mode; defaults to SLACK_APP_TOKEN"},
+	MsgFlagSlackChannel:      {"канал Slack для уведомлений (по умолчанию #llama-runner)", "Slack channel for notifications (default #llama-runner)"},
+	MsgFlagSlackAllowedUsers: {"список user ID через запятую, которым разрешено управлять ботом; пусто = всем (с предупреждением)", "comma-separated user IDs allowed to control the bot; empty = everyone (with a warning)"},
+	MsgErrSlackTokenRequired: {"-slack требует bot token: укажите -slack-token или экспортируйте SLACK_BOT_TOKEN", "-slack requires a bot token: pass -slack-token or export SLACK_BOT_TOKEN"},
+	MsgErrSlackTokenFormat: {
+		"%s: ожидается токен с префиксом %q — проверьте значение флага или переменной окружения; лишнее слово в командной строке сдвигает аргументы",
+		"%s: expected a token with the %q prefix — check the flag or environment value; a stray word on the command line shifts arguments",
+	},
+	MsgWarnExtraArgs: {
+		"предупреждение: проигнорировано лишних аргументов: %d — проверьте командную строку: лишнее слово перед значением флага сдвигает аргументы (значения не печатаются)",
+		"warning: ignored %d extra argument(s) — check the command line: a stray word before a flag value shifts arguments (values are not printed)",
+	},
+	MsgSlackAppTokenRejected: {
+		"предупреждение: app-level токен отклонён Slack (%s) — проверьте -slack-app-token / SLACK_APP_TOKEN (ожидается xapp-... со scope connections:write)",
+		"warning: the app-level token was rejected by Slack (%s) — check -slack-app-token / SLACK_APP_TOKEN (expected xapp-... with the connections:write scope)",
+	},
+	MsgErrSlackAppTokenReq:  {"-slack требует app-level token для Socket Mode: укажите -slack-app-token или экспортируйте SLACK_APP_TOKEN", "-slack requires an app-level token for Socket Mode: pass -slack-app-token or export SLACK_APP_TOKEN"},
+	MsgErrSlackServerOnly:   {"-slack несовместим с -server: в этом режиме нет прокси и оркестратора, боту нечего обслуживать", "-slack is incompatible with -server: this mode has no proxy and no orchestrator, the bot would have nothing to serve"},
+	MsgErrSlackPlanOnly:     {"-slack несовместим с -plan-only: dry-run завершается до подключения бота", "-slack is incompatible with -plan-only: the dry-run finishes before the bot could connect"},
+	MsgErrSlackSwitchAuto:   {"в auto-режиме моделью владеет оркестратор: ручное переключение недоступно, каждый шаг выполняется на своей модели из плана", "in auto mode the orchestrator owns the model: manual switching is unavailable, each step runs on its planned model"},
+	MsgWarnSlackNoUsers:     {"предупреждение: -slack-allowed-users пуст — бот принимает команды от всех участников workspace", "warning: -slack-allowed-users is empty — the bot accepts commands from every workspace member"},
+	MsgWarnSlackTokenInFile: {"предупреждение: поля token/appToken в секции slack конфиг-файла игнорируются — передавайте токены только флагами или переменными окружения", "warning: token/appToken fields in the config file's slack section are ignored — pass tokens only via flags or environment variables"},
+	MsgWarnSlackDisabledMode: {
+		"предупреждение: Slack включён в конфиг-файле, но этот режим не может обслуживать бота (-server/-plan-only/-update) — интеграция отключена; для явного запроса используйте -slack",
+		"warning: Slack is enabled in the config file, but this mode cannot serve a bot (-server/-plan-only/-update) — the integration is disabled; pass -slack to request it explicitly",
+	},
+	MsgSlackStarting:  {"запуск Slack-бота (Socket Mode)...", "starting Slack bot (Socket Mode)..."},
+	MsgSlackConnected: {"Slack-бот подключён, канал: %s", "Slack bot connected, channel: %s"},
+	MsgSlackConnectFailed: {
+		"предупреждение: Slack-бот не подключён: %v — входящие команды недоступны, уведомления продолжают отправляться; прогон продолжается без удалённого управления",
+		"warning: the Slack bot is not connected: %v — incoming commands are unavailable, notifications are still delivered; the run continues without remote control",
+	},
+	MsgSlackReconnecting:   {"переподключение к Slack через %v (попытка %d)...", "reconnecting to Slack in %v (attempt %d)..."},
+	MsgSlackUnauthorized:   {"команда отклонена: у вас нет прав управлять этим ботом", "command rejected: you are not allowed to control this bot"},
+	MsgSlackHelpAuto:       {"Команды: /llama status | pause | resume | abort | retry <шаг> | skip <шаг> | help", "Commands: /llama status | pause | resume | abort | retry <step> | skip <step> | help"},
+	MsgSlackHelpChat:       {"Команды: /llama ask <вопрос> | chat <сообщение> | model [алиас] | clear | help", "Commands: /llama ask <question> | chat <message> | model [alias] | clear | help"},
+	MsgSlackWelcomeAuto:    {"🦙 llama-runner: авто-режим. Задача: %s. Шагов: %d. Отчёты о ходе выполнения — в этом канале.", "🦙 llama-runner: auto mode. Task: %s. Steps: %d. Progress reports arrive in this channel."},
+	MsgSlackWelcomeChat:    {"🦙 llama-runner: чат-режим. Модель: %s. Спросите что угодно: /llama ask <вопрос>", "🦙 llama-runner: chat mode. Model: %s. Ask anything: /llama ask <question>"},
+	MsgSlackRunStarted:     {"🚀 Запуск задачи: %s\nПлан: %d шагов", "🚀 Task started: %s\nPlan: %d steps"},
+	MsgSlackStepStarted:    {"▶️ Шаг %d/%d: %s (%s)", "▶️ Step %d/%d: %s (%s)"},
+	MsgSlackStepOK:         {"✅ Шаг %d/%d завершён: %s (%s, %v)", "✅ Step %d/%d completed: %s (%s, %v)"},
+	MsgSlackStepFailed:     {"❌ Шаг %d/%d провален: %s (%s)\nОшибка: %s", "❌ Step %d/%d failed: %s (%s)\nError: %s"},
+	MsgSlackRunCompleted:   {"🎉 Прогон завершён: %d/%d шагов успешно, длительность %v", "🎉 Run completed: %d/%d steps successful, duration %v"},
+	MsgSlackStatus:         {"📊 Статус: %s\nЗадача: %s\nШаги: %d/%d\nТекущий шаг: %s (%s)\nДлительность: %v", "📊 Status: %s\nTask: %s\nSteps: %d/%d\nCurrent step: %s (%s)\nDuration: %v"},
+	MsgSlackStatusNone:     {"📊 Активных прогонов нет", "📊 No active runs"},
+	MsgSlackPaused:         {"⏸️ Прогон приостановлен — следующая волна не стартует до /llama resume", "⏸️ Run paused — the next wave will not start until /llama resume"},
+	MsgSlackResumed:        {"▶️ Прогон возобновлён", "▶️ Run resumed"},
+	MsgSlackAborted:        {"🛑 Прогон прерван", "🛑 Run aborted"},
+	MsgSlackRetryQueued:    {"🔄 Шаг %s будет повторён в следующей волне", "🔄 Step %s will be retried in the next wave"},
+	MsgSlackSkipQueued:     {"⏭️ Шаг %s помечен пропущенным", "⏭️ Step %s marked as skipped"},
+	MsgSlackModelSwitched:  {"🔄 Модель переключена на %s", "🔄 Model switched to %s"},
+	MsgSlackThinking:       {"🤔 Думаю...", "🤔 Thinking..."},
+	MsgSlackAskError:       {"❌ Ошибка запроса к модели: %v", "❌ Model request error: %v"},
+	MsgSlackModelsList:     {"📋 Модели: %s\nАктивная: %s", "📋 Models: %s\nActive: %s"},
+	MsgSlackCleared:        {"🧹 Контекст диалога очищен", "🧹 Conversation context cleared"},
+	MsgSlackUnknownCommand: {"Неизвестная команда: %s\n%s", "Unknown command: %s\n%s"},
+	MsgSlackMissingArg:     {"Не хватает аргумента. %s", "Missing argument. %s"},
+	MsgSlackNoTask:         {"Нет активной задачи для управления", "No active task to control"},
+	MsgSlackAudit:          {"[slack] пользователь=%s команда=%q аргументы=%q время=%s", "[slack] user=%s command=%q args=%q time=%s"},
 }

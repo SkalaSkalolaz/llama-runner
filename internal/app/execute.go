@@ -26,9 +26,17 @@ const execStepTimeout = 300 * time.Minute
 // ~/.cache/llama-runner/last-run.json, so an interrupted run can be
 // continued with -resume. Only the orchestrator's output carries time
 // prefixes; the planning phase and the listing stay clean.
+//
+// hooks and ctrl are the optional Slack integration: hooks receives the run
+// lifecycle events (nil disables notifications), ctrl allows external
+// pause/resume/abort/retry/skip (nil disables control). Both may be nil; the
+// run then behaves exactly as without the integration. When ctrl is non-nil
+// it is Reset first, because the interactive loop reuses one Control across
+// runs and a leftover Abort from a previous run would stop this one.
 func runExecute(ctx context.Context, cfg *config.Config, home, baseURL string,
 	sw orchestrator.Swapper, cmdRunner runner.CommandRunner,
-	stdout, stderr io.Writer) int {
+	stdout, stderr io.Writer,
+	hooks orchestrator.Hooks, ctrl *orchestrator.Control) int {
 	journalPath := filepath.Join(home, ".cache", "llama-runner", "last-run.json")
 	var (
 		plan    planner.Plan
@@ -72,6 +80,9 @@ func runExecute(ctx context.Context, cfg *config.Config, home, baseURL string,
 	outW := newTimePrefixWriter(stdout)
 	errW := newTimePrefixWriter(stderr)
 	defer func() { _ = outW.Flush(); _ = errW.Flush() }()
+	if ctrl != nil {
+		ctrl.Reset()
+	}
 	res := orchestrator.Run(ctx, plan, orchestrator.Options{
 		Cfg:          cfg,
 		Profiles:     cfg.Profiles,
@@ -86,6 +97,8 @@ func runExecute(ctx context.Context, cfg *config.Config, home, baseURL string,
 		JournalPath:  journalPath,
 		Stdout:       outW,
 		Stderr:       errW,
+		Hooks:        hooks,
+		Control:      ctrl,
 	})
 	if res.Failed {
 		return 1

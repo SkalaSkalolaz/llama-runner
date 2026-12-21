@@ -14,7 +14,7 @@ func TestRunInteractive_ExitImmediately(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := runInteractive(context.Background(), cfg, t.TempDir(),
 		"http://127.0.0.1:1", nil, scriptCmdRunner{script: "true"},
-		strings.NewReader("exit\n"), &out, &errb)
+		strings.NewReader("exit\n"), &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -28,7 +28,7 @@ func TestRunInteractive_EmptyLineReprompts(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := runInteractive(context.Background(), cfg, t.TempDir(),
 		"http://127.0.0.1:1", nil, scriptCmdRunner{script: "true"},
-		strings.NewReader("\nexit\n"), &out, &errb)
+		strings.NewReader("\nexit\n"), &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -42,7 +42,7 @@ func TestRunInteractive_EOFExits(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := runInteractive(context.Background(), cfg, t.TempDir(),
 		"http://127.0.0.1:1", nil, scriptCmdRunner{script: "true"},
-		strings.NewReader(""), &out, &errb)
+		strings.NewReader(""), &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (EOF must not be an error)", code)
 	}
@@ -54,7 +54,7 @@ func TestRunInteractive_ExecutesTask(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := runInteractive(context.Background(), cfg, t.TempDir(), srv.URL,
 		nil, scriptCmdRunner{script: "echo ok"},
-		strings.NewReader("do it\nexit\n"), &out, &errb)
+		strings.NewReader("do it\nexit\n"), &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -73,7 +73,7 @@ func TestRunInteractive_FailureDoesNotEndLoop(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := runInteractive(context.Background(), cfg, t.TempDir(), srv.URL,
 		nil, scriptCmdRunner{script: "exit 3"},
-		strings.NewReader("first\nsecond\nexit\n"), &out, &errb)
+		strings.NewReader("first\nsecond\nexit\n"), &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (loop continues after a failed task)", code)
 	}

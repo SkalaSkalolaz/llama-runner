@@ -34,8 +34,13 @@ type Config struct {
 	Verbose    bool
 
 	// Extra llama.cpp
-	NGL          string
-	Mmproj       string
+	NGL    string
+	Mmproj string
+	// MmprojURL is passed to llama-server as --mmproj-url: a URL the server
+	// fetches the multimodal projector from at load time. Unlike Mmproj it is
+	// not a local path, so ResolvePaths does not stat it; it is forwarded
+	// verbatim. Empty = not set.
+	MmprojURL    string
 	Temp         string
 	TopP         string
 	CacheTypeK   string
@@ -72,6 +77,12 @@ type Config struct {
 	// second download.
 	Download string
 
+	// DownloadMmproj holds the composite -download-mmproj value
+	// "<local-dir><url>" for the multimodal projector; consumed by run()
+	// before launch (the downloaded file becomes Mmproj) and reset to ""
+	// afterwards, mirroring Download.
+	DownloadMmproj string
+
 	// Claude Code
 	ServerOnly   bool
 	ClaudeBin    string
@@ -104,6 +115,12 @@ type Config struct {
 	// and keeping it a flag rather than a magic string means no code path can
 	// accidentally send the literal "none" as a bearer token.
 	OpenAIKeyless bool
+	// OpenAIVision declares that the external OpenAI-compatible provider
+	// accepts image blocks (-openai-vision / "openaiVision": true). Hybrid
+	// mode has no local mmproj to inspect, so the user states the provider's
+	// vision capability explicitly; when set, image blocks are converted to
+	// OpenAI image_url parts instead of being dropped.
+	OpenAIVision bool
 
 	VersionFlag      bool
 	ProxyAddr        string
@@ -165,6 +182,24 @@ type Config struct {
 	// it is incompatible with -restart (rejected in ValidateConfig).
 	SwitchTool bool
 
+	// Slack integration (-slack). The bot connects via Socket Mode (no
+	// inbound port) and works in two modes: AUTO (with -p auto: run events
+	// + remote control) and CHAT (without: /llama ask against the local
+	// model). Tokens come ONLY from flags or the environment
+	// (SLACK_BOT_TOKEN / SLACK_APP_TOKEN); the config file carries no
+	// secrets (see FileSlackConfig). The bot is never on the critical path:
+	// a connection failure is a WARNING, the launch continues without it.
+	SlackEnabled      bool
+	SlackToken        string
+	SlackAppToken     string
+	SlackChannel      string
+	SlackAllowedUsers []string
+	// SlackAllowedUsersRaw is the comma-separated -slack-allowed-users flag
+	// value. It is resolved into SlackAllowedUsers after parse (CLI outranks
+	// the config file's slack.allowedUsers list); empty means "not given on
+	// the CLI", so the file value survives.
+	SlackAllowedUsersRaw string
+
 	// Derived — not settable by the user; filled in after parse/validate.
 	// ChatTemplateSet reports whether -chat-template (or the file field
 	// chatTemplate) was provided explicitly, as opposed to coming from the
@@ -190,6 +225,21 @@ type Config struct {
 	// credentials file). Set by flag.Visit in ParseFlagsWithHome, like the
 	// other origin flags above.
 	OpenAIKeyFromCLI bool
+	// SlackEnabledFromCLI reports that -slack was given on the command line
+	// (including -slack=false). Отделяет явный выбор CLI от дефолта файла:
+	// CLI -slack в режиме без бота остаётся жёсткой ошибкой, файловое
+	// включение снимается с предупреждением (см. run()).
+	SlackEnabledFromCLI bool
+
+	// SlackAllowedUsersFromCLI reports that -slack-allowed-users was given,
+	// so an explicit empty value clears the file's list instead of being
+	// ignored (та же идиома, что у -key "").
+	SlackAllowedUsersFromCLI bool
+
+	// SlackTokenInFile reports that the config file's slack section carried
+	// token/appToken. Значения в Config не попадают: run() только предупреждает
+	// об игнорированных полях (MsgWarnSlackTokenInFile).
+	SlackTokenInFile bool
 	// ModelSet reports whether -model was given on the command line. A
 	// command-line model choice invalidates a stale alias coming from the
 	// config file, so the visible model name is derived from the chosen

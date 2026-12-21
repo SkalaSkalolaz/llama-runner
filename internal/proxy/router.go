@@ -82,6 +82,12 @@ func (h *proxyHandler) handleMessagesRouter(w http.ResponseWriter, r *http.Reque
 		model = h.getActiveModel()
 	}
 
+	// Runtime vision check: if this request carries image blocks but the model
+	// that will serve it has no projector configured, surface it under -v. The
+	// local route is a verbatim passthrough, so the conversion statistics that
+	// cover the hybrid route would never see these images.
+	h.warnIfImagesWithoutVision(req, model)
+
 	req["model"] = model
 	rewritten, _ := json.Marshal(req)
 	r.Body = io.NopCloser(bytes.NewReader(rewritten))
@@ -156,6 +162,25 @@ func (h *proxyHandler) handleInternalSwitch(w http.ResponseWriter, r *http.Reque
 		"success": true,
 		"active":  alias,
 		"prev":    prev,
+	})
+}
+
+// handleInternalModel handles GET /internal/model — the read-side companion
+// to /internal/switch. It reports the model the proxy currently routes to
+// (routerActive in router mode, the launch alias otherwise) so external
+// controllers (the Slack CHAT adapter, the MCP switch tool) can display the
+// active model without guessing. GET only; anything else is 405.
+func (h *proxyHandler) handleInternalModel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		convert.WriteAnthropicError(w, http.StatusMethodNotAllowed, "invalid_request_error", "method not allowed")
+		return
+	}
+	active := h.getActiveModel()
+	if active == "" && h.cfg != nil {
+		active = h.cfg.Alias
+	}
+	convert.WriteJSON(w, http.StatusOK, map[string]any{
+		"active": active,
 	})
 }
 

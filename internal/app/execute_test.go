@@ -24,7 +24,7 @@ func TestRunExecute_EndToEnd(t *testing.T) {
 	cfg := planOnlyCfg()
 	var out, errb bytes.Buffer
 	code := runExecute(context.Background(), cfg, t.TempDir(), srv.URL, nil,
-		scriptCmdRunner{script: "echo ok"}, &out, &errb)
+		scriptCmdRunner{script: "echo ok"}, &out, &errb, nil, nil)
 	if code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, errb.String())
 	}
@@ -56,7 +56,7 @@ func TestRunExecute_PlannerDownIsExitOne(t *testing.T) {
 	cfg := planOnlyCfg()
 	var out, errb bytes.Buffer
 	code := runExecute(context.Background(), cfg, t.TempDir(), "http://127.0.0.1:1", nil,
-		scriptCmdRunner{script: "true"}, &out, &errb)
+		scriptCmdRunner{script: "true"}, &out, &errb, nil, nil)
 	if code != 1 {
 		t.Fatalf("code = %d, want 1", code)
 	}

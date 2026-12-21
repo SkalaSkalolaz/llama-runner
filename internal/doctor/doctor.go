@@ -9,6 +9,7 @@ import (
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
+	"github.com/SkalaSkalolaz/llama-runner/internal/gguf"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 	"github.com/SkalaSkalolaz/llama-runner/internal/runner"
 )
@@ -145,6 +146,31 @@ func RunDoctor(cfg *config.Config, home string, cmdRunner runner.CommandRunner, 
 			return abs
 		}
 		return expanded
+	}
+
+	// Vision compatibility: report (as a WARNING, never a failure — the exit
+	// code stays about missing paths) when the model and the projector
+	// disagree about vision capability. Both directions are soft:
+	//
+	//   - a known vision architecture without mmproj → images will be dropped;
+	//   - mmproj set while the architecture is not a known vision family →
+	//     the projector may not match the model. The second check is worded
+	//     with the generic-architecture caveat on purpose: LLaVA/InternVL/
+	//     SmolVLM/Moondream reuse plain text architectures, so a "llama"
+	//     backbone with a matching projector is legitimate and the warning
+	//     must not read as a hard error.
+	//
+	// An unreadable or non-GGUF model file yields "" from gguf.Architecture
+	// and produces no warning here — checkPath above already reported it.
+	if modelAbs := expandAbs(cfg.Model); modelAbs != "" {
+		if arch := gguf.Architecture(modelAbs); arch != "" {
+			switch {
+			case cfg.Mmproj == "" && cfg.MmprojURL == "" && gguf.IsVisionArchitecture(arch):
+				fmt.Fprint(stdout, i18n.TF(i18n.MsgWarnVisionNoMmproj, arch))
+			case cfg.Mmproj != "" && !gguf.IsVisionArchitecture(arch):
+				fmt.Fprint(stdout, i18n.TF(i18n.MsgWarnMmprojArchMismatch, arch))
+			}
+		}
 	}
 	// BuildServerArgs reads cfg.Alias, so the report must show the resolved
 	// name, not whatever the file happened to contain. The copy keeps

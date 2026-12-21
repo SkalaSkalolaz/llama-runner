@@ -313,6 +313,12 @@ write_config() {
   "proxyAddr": "127.0.0.1:8082",
   "maxRetries": 1,
 
+  "slack": {
+    "enabled": false,
+    "channel": "#llama-runner",
+    "allowedUsers": []
+  },
+
   "model": "~/GGUF/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
   "alias": "qwen2.5-0.5b",
   "c": "32768",

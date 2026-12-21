@@ -19,6 +19,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -82,7 +83,13 @@ type Options struct {
 	// those steps are seeded into byID and never re-executed.
 	Journal *Journal
 	// JournalPath is where the Journal is saved; empty disables saving.
-	JournalPath    string
+	JournalPath string
+	// Hooks receives lifecycle events (run/step start/finish). Nil disables
+	// notifications; the Slack integration is the first consumer.
+	Hooks Hooks
+	// Control allows external pause/resume/abort/retry/skip between waves.
+	// Nil disables external control.
+	Control        *Control
 	Stdout, Stderr io.Writer
 }
 
@@ -159,11 +166,56 @@ func Run(ctx context.Context, plan planner.Plan, opts Options) (result Result) {
 			fmt.Fprint(opts.Stdout, i18n.TF(i18n.MsgResumeLoaded, len(seeded), len(steps)))
 		}
 	}
+	// Контроллер может умереть в рантайме — не ждём его команд вечно.
+	if opts.Control != nil {
+		stopControllerWatch := opts.Control.WatchController(ctx)
+		defer stopControllerWatch()
+	}
+	if opts.Hooks != nil {
+		opts.Hooks.OnRunStarted(opts.Task, plan)
+	}
 	failed := false
 	for len(byID) < len(steps) {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || (opts.Control != nil && opts.Control.Aborted()) {
 			failed = true
 			break
+		}
+		// --- external control: pause gate + retry/skip commands ---
+		if opts.Control != nil {
+			if perr := opts.Control.waitPause(ctx); perr != nil {
+				failed = true
+				break
+			}
+			if opts.Control.Aborted() {
+				failed = true
+				break
+			}
+			for _, cmd := range opts.Control.drainCommands() {
+				switch cmd.kind {
+				case cmdRetry:
+					// Re-queue a step: drop its result so it re-enters the
+					// ready set. A prior failure must not keep the run stopped.
+					if _, ok := byID[cmd.stepID]; ok {
+						delete(byID, cmd.stepID)
+						failed = false
+					}
+				case cmdSkip:
+					// Bypass the step: mark it done (not OK) so its
+					// dependents can proceed, and clear the failure so the
+					// run continues. Covers a failed step (already in byID,
+					// the common case behind the Slack Skip button) and a
+					// pending one alike. A step that already succeeded is
+					// left untouched.
+					if r, ok := byID[cmd.stepID]; !ok || !r.OK {
+						byID[cmd.stepID] = StepResult{
+							Step: stepByID(steps, cmd.stepID),
+							OK:   false,
+							Err:  errStepSkipped,
+						}
+						failed = false
+					}
+				}
+			}
 		}
 		// Ready = every dependency already executed. Steps are scanned in
 		// topological order, so the slice is deterministic.
@@ -239,8 +291,16 @@ func Run(ctx context.Context, plan planner.Plan, opts Options) (result Result) {
 			fmt.Fprint(opts.Stdout, i18n.TF(i18n.MsgExecStepStart,
 				number[s.ID], len(steps), s.ID, s.Role, s.Alias))
 		}
+		if opts.Hooks != nil {
+			for _, s := range wave {
+				opts.Hooks.OnStepStarted(s, target, number[s.ID], len(steps))
+			}
+		}
 		for _, r := range runWave(ctx, wave, opts, currentURL, steps, byID) {
 			byID[r.Step.ID] = r
+			if opts.Hooks != nil {
+				opts.Hooks.OnStepFinished(r)
+			}
 			if r.OK {
 				if r.Output != "" {
 					fmt.Fprintf(opts.Stdout, "  %s\n", r.Output)
@@ -259,7 +319,20 @@ func Run(ctx context.Context, plan planner.Plan, opts Options) (result Result) {
 		}
 
 		if failed {
-			break
+			// Without external control a failed step stops the run, as before.
+			// With Control active, give the controller a chance to retry or
+			// skip the failed step: block until a command/abort arrives or ctx
+			// is cancelled, then loop back to drain it and re-evaluate. This is
+			// what makes the Slack Retry/Skip buttons meaningful — the run does
+			// not die the instant a step fails.
+			if opts.Control == nil {
+				break
+			}
+			if werr := opts.Control.waitCommand(ctx); werr != nil {
+				failed = true
+				break
+			}
+			continue
 		}
 	}
 
@@ -277,6 +350,10 @@ func Run(ctx context.Context, plan planner.Plan, opts Options) (result Result) {
 	}
 	fmt.Fprint(opts.Stdout, i18n.TF(i18n.MsgExecDone,
 		formatDuration(time.Since(start)), done, len(out.Steps), len(steps)))
+	out.Duration = time.Since(start)
+	if opts.Hooks != nil {
+		opts.Hooks.OnRunCompleted(out)
+	}
 	return out
 }
 
@@ -315,6 +392,25 @@ func modelParallel(profiles map[string]*config.Config, alias string) int {
 		}
 	}
 	return 1
+}
+
+// errStepSkipped is the error recorded on a step that was skipped via
+// external control (Control.Skip). It is not a failure of the step itself —
+// the step was deliberately not run — but dependents treat a non-OK result
+// as "dependency not satisfied" only through their own verify, so a skipped
+// step simply never produces an artifact.
+var errStepSkipped = errors.New("step skipped via external control")
+
+// stepByID returns the step with the given ID from the topologically ordered
+// plan, or the zero Step if not found. Used to build a StepResult for a
+// skipped step that has no prior result.
+func stepByID(steps []planner.Step, id string) planner.Step {
+	for _, s := range steps {
+		if s.ID == id {
+			return s
+		}
+	}
+	return planner.Step{ID: id}
 }
 
 // priorContextCap bounds how many prior steps one prompt carries. When the

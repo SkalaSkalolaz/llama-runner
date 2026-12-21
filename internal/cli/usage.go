@@ -51,6 +51,12 @@ SEARCH_ENABLED=true mcp-search-server --addr :8090.
         (шарды *-00001-of-00004.gguf подтягиваются все); после загрузки
         -model указывает на скачанный файл (первый шард), -model на CLI
         игнорируется; несовместим с -update
+  -download-mmproj string
+        загрузить проектор мультимодальности (mmproj) перед запуском:
+        <директория><URL> одним аргументом, например
+        ~/GGUF/https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf;
+        после загрузки -mmproj указывает на скачанный файл; несовместим
+        с -update
   -host string
         адрес сервера (по умолчанию "127.0.0.1")
   -port string
@@ -74,6 +80,7 @@ SEARCH_ENABLED=true mcp-search-server --addr :8090.
   -jinja               Jinja-шаблоны
   -ngl string          слоёв на GPU
   -mmproj string       путь к мультимодальному проектору
+  -mmproj-url string   URL проектора: llama-server скачает его при загрузке
   -temp, -top-p string сэмплинг
   -cache-type-k/v string типы KV-кэша
   -fit string          режим --fit (on|off)
@@ -110,6 +117,8 @@ Claude Code:
   -openai-path str     путь к chat/completions у внешнего провайдера
                        (по умолчанию "/chat/completions"; "" — без суффикса,
                        для OVH Kepler, VLM.run)
+  -openai-vision       внешний OpenAI-провайдер поддерживает изображения
+                       (блоки image конвертируются в image_url)
   -proxy-addr string   адрес локального прокси (по умолчанию 127.0.0.1:8082)
   -proxy-token string  токен для проверки входящих запросов прокси (пусто — без проверки)
   -proxy-allow-remote  разрешить не-loopback -proxy-addr без предупреждения
@@ -125,6 +134,20 @@ Claude Code:
   -sleep-idle-seconds string  засыпание через N секунд простоя
   -switch-tool         включить MCP-инструмент switch_model для LLM
                        (только с горячей заменой, несовместим с -restart)
+
+Slack (бот Socket Mode: уведомления и удалённое управление):
+  -slack               включить интеграцию со Slack (бот Socket Mode:
+                       уведомления и удалённое управление)
+  -slack-token string  Slack bot token (xoxb-...); по умолчанию из переменной
+                       SLACK_BOT_TOKEN
+  -slack-app-token string
+                       Slack app-level token (xapp-...) для Socket Mode;
+                       по умолчанию из SLACK_APP_TOKEN
+  -slack-channel string
+                       канал Slack для уведомлений (по умолчанию #llama-runner)
+  -slack-allowed-users string
+                       список user ID через запятую, которым разрешено управлять
+                       ботом; пусто = всем (с предупреждением)
 
 Конфиг:
   -config string       путь к конфиг-файлу (по умолчанию
@@ -182,6 +205,9 @@ Claude Code:
   # Горячая замена + MCP-инструмент switch_model для управления от LLM
   llama-runner -switch-tool
 
+  # Slack-бот: уведомления и удалённое управление (токены из окружения)
+  llama-runner -slack -slack-channel "#llama-runner"
+
   # Обновить llama.cpp
   llama-runner -update -cuda-arch 61
 
@@ -220,6 +246,12 @@ Main flags:
         (shards *-00001-of-00004.gguf are all fetched); after the download
         -model points at the fetched file (first shard), a CLI -model is
         ignored; not compatible with -update
+  -download-mmproj string
+        download a multimodal projector (mmproj) before launch: <dir><URL>
+        as one argument, e.g.
+        ~/GGUF/https://huggingface.co/org/repo/resolve/main/mmproj-model-f16.gguf;
+        after the download -mmproj points at the fetched file; not
+        compatible with -update
   -host string
         server address (default "127.0.0.1")
   -port string
@@ -243,6 +275,7 @@ llama.cpp parameters:
   -jinja               Jinja templates
   -ngl string          layers on GPU
   -mmproj string       path to multimodal projector
+  -mmproj-url string   projector URL: llama-server downloads it at load time
   -temp, -top-p string sampling
   -cache-type-k/v string KV-cache types
   -fit string          --fit mode (on|off)
@@ -279,6 +312,8 @@ Claude Code:
   -openai-path str     path to chat/completions at the external provider
                        (default "/chat/completions"; "" — no suffix,
                        for OVH Kepler, VLM.run)
+  -openai-vision       the external OpenAI provider accepts images
+                       (image blocks are converted to image_url)
   -proxy-addr string   local proxy address (default 127.0.0.1:8082)
   -proxy-token string  proxy auth token for incoming requests (empty = no check)
   -proxy-allow-remote  allow non-loopback -proxy-addr without warning
@@ -294,6 +329,20 @@ Model switching (default: hot swap without restart):
   -sleep-idle-seconds string  sleep after N seconds idle
   -switch-tool         enable MCP tool switch_model for LLM-driven switching
                        (hot swap only, incompatible with -restart)
+
+Slack (Socket Mode bot: notifications and remote control):
+  -slack               enable Slack integration (Socket Mode bot:
+                       notifications and remote control)
+  -slack-token string  Slack bot token (xoxb-...); defaults to the
+                       SLACK_BOT_TOKEN environment variable
+  -slack-app-token string
+                       Slack app-level token (xapp-...) for Socket Mode;
+                       defaults to SLACK_APP_TOKEN
+  -slack-channel string
+                       Slack channel for notifications (default #llama-runner)
+  -slack-allowed-users string
+                       comma-separated user IDs allowed to control the bot;
+                       empty = everyone (with a warning)
 
 Config:
   -config string       config file path (default
@@ -347,6 +396,9 @@ Examples:
 
   # Hot swap + MCP switch_model tool for LLM-driven switching
   llama-runner -switch-tool
+
+  # Slack bot: notifications and remote control (tokens from the environment)
+  llama-runner -slack -slack-channel "#llama-runner"
 
   # Update llama.cpp
   llama-runner -update -cuda-arch 61

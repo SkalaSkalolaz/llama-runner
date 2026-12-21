@@ -70,3 +70,38 @@ func downloadModel(cfg *config.Config, home string, stdout, stderr io.Writer, ve
 	cfg.Download = ""
 	return 0
 }
+
+// downloadMmproj executes the -download-mmproj pre-step for run(): parse the
+// composite spec, fetch the projector file into the target directory, and
+// re-point cfg.Mmproj at it. The transport is the same download.Fetch used
+// for models — a projector is a single GGUF file, so the shard logic simply
+// never triggers. Progress goes to stdout, errors to stderr.
+//
+// Returns 0 on success, otherwise the exit code run() must return:
+// 2 — the -download-mmproj value is malformed, 1 — the fetch failed.
+func downloadMmproj(cfg *config.Config, home string, stdout, stderr io.Writer, version string) int {
+	dir, urlStr, err := download.ParseSpec(cfg.DownloadMmproj, home)
+	if err != nil {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, err))
+		return 2
+	}
+	token := os.Getenv(hfTokenEnv)
+	if token == "" {
+		token = os.Getenv(hfTokenEnvAlt)
+	}
+	res, err := download.Fetch(context.Background(), download.Options{
+		Dir:      dir,
+		URL:      urlStr,
+		Progress: stdout,
+		Verbose:  cfg.Verbose,
+		Version:  version,
+		Token:    token,
+	})
+	if err != nil {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, err))
+		return 1
+	}
+	cfg.Mmproj = res.EntryPoint
+	cfg.DownloadMmproj = ""
+	return 0
+}
