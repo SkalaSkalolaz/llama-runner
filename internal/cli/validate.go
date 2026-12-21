@@ -136,7 +136,7 @@ func ValidateConfig(cfg *config.Config) error {
 		if strings.TrimSpace(cfg.SlackAppToken) == "" {
 			return i18n.Errorv(i18n.MsgErrSlackAppTokenReq)
 		}
- 
+
 		// Формат ловит сдвиг аргументов ("-slack-app-token export xapp-...")
 		// до запуска llama-server: иначе мусор уходит в apps.connections.open
 		// и всплывает как непонятный invalid_auth уже посреди прогона.
