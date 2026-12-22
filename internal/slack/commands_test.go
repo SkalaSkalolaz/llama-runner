@@ -282,6 +282,153 @@ func TestDispatcherAdapterError(t *testing.T) {
 	}
 }
 
+// contextualMockAdapter embeds mockAdapter and adds the Chat method, so it
+// satisfies ContextualChatter. It records Chat calls separately.
+type contextualMockAdapter struct {
+	mockAdapter
+	chatVal string
+	chatErr error
+	chatKey string
+}
+
+func (m *contextualMockAdapter) Chat(_ context.Context, key, prompt string) (string, error) {
+	m.record("chat:" + key + ":" + prompt)
+	m.chatKey = key
+	return m.chatVal, m.chatErr
+}
+
+// contextualClearerMockAdapter adds ClearContext on top of the contextual
+// mock, so it satisfies both ContextualChatter and ContextClearer.
+type contextualClearerMockAdapter struct {
+	contextualMockAdapter
+	cleared bool
+}
+
+func (m *contextualClearerMockAdapter) ClearContext() {
+	m.cleared = true
+}
+
+func TestDispatcherChatContextualAsk(t *testing.T) {
+	adapter := &contextualMockAdapter{chatVal: "contextual reply"}
+	notify := &mockNotifier{}
+	d := NewDispatcher(adapter, ModeChat, notify, nil)
+
+	if err := d.Handle(context.Background(), "U1", "/llama ask hello"); err != nil {
+		t.Fatalf("ask returned %v", err)
+	}
+	if adapter.chatKey != "user:U1" {
+		t.Errorf("Chat key = %q, want %q", adapter.chatKey, "user:U1")
+	}
+	if adapter.callList()[0] != "chat:user:U1:hello" {
+		t.Errorf("ask call = %q, want the contextual Chat call", adapter.callList()[0])
+	}
+	if notify.last() != "contextual reply" {
+		t.Errorf("ask reply = %q, want the contextual answer", notify.last())
+	}
+}
+
+func TestDispatcherChatNonContextualFallsBackToAsk(t *testing.T) {
+	adapter := &mockAdapter{askVal: "stateless reply"}
+	notify := &mockNotifier{}
+	d := NewDispatcher(adapter, ModeChat, notify, nil)
+
+	if err := d.Handle(context.Background(), "U1", "/llama chat hi"); err != nil {
+		t.Fatalf("chat returned %v", err)
+	}
+	if adapter.callList()[0] != "ask:hi" {
+		t.Errorf("chat call = %q, want the stateless Ask fallback", adapter.callList()[0])
+	}
+	if notify.last() != "stateless reply" {
+		t.Errorf("chat reply = %q, want the model answer", notify.last())
+	}
+}
+
+func TestDispatcherChatClearStillClears(t *testing.T) {
+	adapter := &contextualClearerMockAdapter{contextualMockAdapter: contextualMockAdapter{chatVal: "r"}}
+	notify := &mockNotifier{}
+	d := NewDispatcher(adapter, ModeChat, notify, nil)
+
+	if err := d.Handle(context.Background(), "U1", "/llama ask hi"); err != nil {
+		t.Fatalf("ask returned %v", err)
+	}
+	if err := d.Handle(context.Background(), "U1", "/llama clear"); err != nil {
+		t.Fatalf("clear returned %v", err)
+	}
+	if !adapter.cleared {
+		t.Error("clear must drop the contextual history")
+	}
+	if notify.count() == 0 {
+		t.Error("clear must post a confirmation")
+	}
+}
+
+// seedingNotifier embeds mockNotifier and adds SendSeed, so it satisfies
+// ThreadSeeder. It records the bound thread and the seed text.
+type seedingNotifier struct {
+	mockNotifier
+	seedVal  string
+	seedErr  error
+	seedText string
+}
+
+func (m *seedingNotifier) SendSeed(text string) (string, error) {
+	m.seedText = text
+	return m.seedVal, m.seedErr
+}
+
+// binderAdapter embeds the contextual mock and records BindThread calls, so
+// it satisfies ThreadBinder.
+type binderAdapter struct {
+	contextualMockAdapter
+	boundTS   string
+	boundKey  string
+	bindCalls int
+}
+
+func (m *binderAdapter) BindThread(threadTS, convKey string) {
+	m.boundTS, m.boundKey = threadTS, convKey
+	m.bindCalls++
+}
+
+func TestDispatcherChatSeedsThreadAndBinds(t *testing.T) {
+	adapter := &binderAdapter{contextualMockAdapter: contextualMockAdapter{chatVal: "seeded reply"}}
+	notify := &seedingNotifier{seedVal: "111.222"}
+	d := NewDispatcher(adapter, ModeChat, notify, nil)
+
+	if err := d.Handle(context.Background(), "U1", "/llama ask hello"); err != nil {
+		t.Fatalf("ask returned %v", err)
+	}
+	if notify.seedText != "seeded reply" {
+		t.Errorf("seed text = %q, want the model answer", notify.seedText)
+	}
+	if adapter.bindCalls != 1 {
+		t.Fatalf("BindThread calls = %d, want 1", adapter.bindCalls)
+	}
+	if adapter.boundTS != "111.222" || adapter.boundKey != "user:U1" {
+		t.Errorf("BindThread = (%q, %q), want (111.222, user:U1)", adapter.boundTS, adapter.boundKey)
+	}
+	// The answer went through the seed, not the plain Send.
+	if notify.count() != 0 {
+		t.Errorf("plain Send must not be used when seeding succeeds, messages = %v", notify.messages)
+	}
+}
+
+func TestDispatcherChatSeedFailureFallsBackToSend(t *testing.T) {
+	adapter := &binderAdapter{contextualMockAdapter: contextualMockAdapter{chatVal: "fallback reply"}}
+	notify := &seedingNotifier{seedErr: errBoom}
+	d := NewDispatcher(adapter, ModeChat, notify, nil)
+
+	if err := d.Handle(context.Background(), "U1", "/llama ask hello"); err != nil {
+		t.Fatalf("ask returned %v", err)
+	}
+	if notify.last() != "fallback reply" {
+		t.Errorf("reply = %q, want the plain Send fallback", notify.last())
+	}
+	if adapter.bindCalls != 0 {
+		t.Errorf("BindThread must not be called on seed failure, calls = %d", adapter.bindCalls)
+	}
+}
+
 func TestDispatcherAudit(t *testing.T) {
 	adapter := &mockAdapter{}
 	notify := &mockNotifier{}

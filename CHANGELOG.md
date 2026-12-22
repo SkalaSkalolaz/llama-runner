@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.14.2
+
+### Fixed
+- **Slack bot audit no longer writes over the Claude Code TUI.** Audit lines
+  and WARNING lines went to the process stderr, which in interactive mode
+  belongs to the Claude Code TUI. The bot now writes its diagnostics to a
+  file sink — `~/.cache/llama-runner/slack.log` (mode 0600, non-fatal: on
+  failure the bot runs with `io.Discard`); the empty-allowlist warning is
+  still duplicated to stderr synchronously before the bot starts (the TUI
+  does not exist yet).
+
+### Changed
+- **`/llama ask|chat` keep a per-user conversation context.** The answer
+  opens a thread bound to the user's conversation key (`user:<id>`), so a
+  follow-up message in that thread continues the dialogue; `/llama clear`
+  resets it. Adapters without context fall back to the stateless one-shot
+  Ask.
+
 ## v1.14.1
 
 ### Fixed

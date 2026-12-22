@@ -397,6 +397,99 @@ func TestChatAdapterClear(t *testing.T) {
 	}
 }
 
+func TestChatAdapterBindThreadSeesUserHistory(t *testing.T) {
+	var gotMessages []anthropicMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req anthropicRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		gotMessages = req.Messages
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"r"}],"role":"assistant"}`))
+	}))
+	defer srv.Close()
+
+	a := NewChatAdapter(srv.URL, "", &mockSwapper{})
+	ctx := context.Background()
+
+	// The user's conversation accumulates history under "user:U1".
+	if _, err := a.Chat(ctx, "user:U1", "q1"); err != nil {
+		t.Fatalf("Chat user: %v", err)
+	}
+
+	// A thread bound to the conversation sees the user's history.
+	a.BindThread("111.222", "user:U1")
+	if _, err := a.Chat(ctx, "111.222", "q2"); err != nil {
+		t.Fatalf("Chat thread: %v", err)
+	}
+	if len(gotMessages) != 3 {
+		t.Fatalf("thread messages = %+v, want 3 (user history + new turn)", gotMessages)
+	}
+	if gotMessages[0].Content != "q1" || gotMessages[2].Content != "q2" {
+		t.Errorf("thread messages = %+v, want the user conversation continued", gotMessages)
+	}
+
+	// The thread's turn is recorded under the resolved key: a second thread
+	// turn sees the first thread's exchange too.
+	if _, err := a.Chat(ctx, "111.222", "q3"); err != nil {
+		t.Fatalf("Chat thread 2: %v", err)
+	}
+	if len(gotMessages) != 5 {
+		t.Errorf("second thread turn messages = %+v, want 5", gotMessages)
+	}
+}
+
+func TestChatAdapterClearThreadAliasedKeepsConversation(t *testing.T) {
+	var gotMessages []anthropicMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req anthropicRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		gotMessages = req.Messages
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"r"}],"role":"assistant"}`))
+	}))
+	defer srv.Close()
+
+	a := NewChatAdapter(srv.URL, "", &mockSwapper{})
+	ctx := context.Background()
+	if _, err := a.Chat(ctx, "user:U1", "q1"); err != nil {
+		t.Fatalf("Chat user: %v", err)
+	}
+	a.BindThread("111.222", "user:U1")
+
+	// ClearThread on an aliased thread drops only the alias: the
+	// conversation's history lives on.
+	a.ClearThread("111.222")
+	if _, err := a.Chat(ctx, "111.222", "q2"); err != nil {
+		t.Fatalf("Chat after clear: %v", err)
+	}
+	if len(gotMessages) != 1 || gotMessages[0].Content != "q2" {
+		t.Errorf("after ClearThread on alias messages = %+v, want the alias dropped (stateless thread)", gotMessages)
+	}
+	// The user conversation still carries its history.
+	if _, err := a.Chat(ctx, "user:U1", "q3"); err != nil {
+		t.Fatalf("Chat user after clear: %v", err)
+	}
+	if len(gotMessages) != 3 {
+		t.Errorf("user conversation messages = %+v, want history kept", gotMessages)
+	}
+
+	// ClearAll drops both maps: the conversation and the aliases.
+	a.BindThread("222.333", "user:U1")
+	a.ClearAll()
+	if _, err := a.Chat(ctx, "user:U1", "q4"); err != nil {
+		t.Fatalf("Chat after ClearAll: %v", err)
+	}
+	if len(gotMessages) != 1 || gotMessages[0].Content != "q4" {
+		t.Errorf("after ClearAll messages = %+v, want history dropped", gotMessages)
+	}
+	if _, err := a.Chat(ctx, "222.333", "q5"); err != nil {
+		t.Fatalf("Chat alias after ClearAll: %v", err)
+	}
+	if len(gotMessages) != 1 || gotMessages[0].Content != "q5" {
+		t.Errorf("after ClearAll alias messages = %+v, want alias dropped", gotMessages)
+	}
+}
+
 func TestChatAdapterClearContextInterface(t *testing.T) {
 	a := NewChatAdapter("http://x", "", &mockSwapper{})
 	var cc ContextClearer = a // compile-time interface satisfaction

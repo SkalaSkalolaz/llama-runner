@@ -59,8 +59,9 @@ type ChatAdapter struct {
 	swapper    ChatSwapper
 	client     *http.Client
 
-	histMu  sync.Mutex
-	history map[string][]anthropicMessage // threadTS → FIFO of turns
+	histMu      sync.Mutex
+	history     map[string][]anthropicMessage // threadTS (or resolved convKey) → FIFO of turns
+	threadAlias map[string]string             // threadTS → convKey (the conversation a thread belongs to)
 }
 
 // NewChatAdapter builds a CHAT-mode adapter. baseURL is the proxy's base URL
@@ -69,11 +70,12 @@ type ChatAdapter struct {
 // and switching.
 func NewChatAdapter(baseURL, proxyToken string, swapper ChatSwapper) *ChatAdapter {
 	return &ChatAdapter{
-		baseURL:    strings.TrimRight(baseURL, "/"),
-		proxyToken: proxyToken,
-		swapper:    swapper,
-		client:     &http.Client{Timeout: chatHTTPTimeout},
-		history:    map[string][]anthropicMessage{},
+		baseURL:     strings.TrimRight(baseURL, "/"),
+		proxyToken:  proxyToken,
+		swapper:     swapper,
+		client:      &http.Client{Timeout: chatHTTPTimeout},
+		history:     map[string][]anthropicMessage{},
+		threadAlias: map[string]string{},
 	}
 }
 
@@ -118,12 +120,21 @@ func (a *ChatAdapter) Ask(ctx context.Context, prompt string) (string, error) {
 // the prompt so the model sees the preceding turns, and the new exchange is
 // appended to the history. threadTS "" means no thread: the turn runs without
 // context and is not recorded (same as Ask).
+//
+// Thread aliasing: a thread may be bound to a conversation key (BindThread),
+// e.g. a slash-command answer's thread belongs to the user's "user:<id>"
+// conversation. When threadTS is aliased, the history is read and written
+// under the resolved key, so the thread continues the user's conversation.
 func (a *ChatAdapter) Chat(ctx context.Context, threadTS, prompt string) (string, error) {
 	if strings.TrimSpace(threadTS) == "" {
 		return a.Ask(ctx, prompt)
 	}
 	a.histMu.Lock()
-	hist := append([]anthropicMessage(nil), a.history[threadTS]...)
+	key := threadTS
+	if convKey, ok := a.threadAlias[threadTS]; ok {
+		key = convKey
+	}
+	hist := append([]anthropicMessage(nil), a.history[key]...)
 	a.histMu.Unlock()
 
 	messages := append(hist, anthropicMessage{Role: "user", Content: prompt})
@@ -143,22 +154,45 @@ func (a *ChatAdapter) Chat(ctx context.Context, threadTS, prompt string) (string
 	if len(hist) > chatMaxHistory-1 {
 		hist = hist[len(hist)-(chatMaxHistory-1):]
 	}
-	a.history[threadTS] = hist
+	a.history[key] = hist
 	a.histMu.Unlock()
 	return reply, nil
 }
 
-// ClearThread drops the conversation history of one thread.
-func (a *ChatAdapter) ClearThread(threadTS string) {
+// BindThread records that threadTS belongs to the conversation convKey:
+// subsequent Chat calls on that thread read and write the convKey's history
+// (ThreadBinder, implemented for the dispatcher's thread seeding).
+func (a *ChatAdapter) BindThread(threadTS, convKey string) {
+	if strings.TrimSpace(threadTS) == "" || strings.TrimSpace(convKey) == "" {
+		return
+	}
 	a.histMu.Lock()
-	delete(a.history, threadTS)
+	a.threadAlias[threadTS] = convKey
 	a.histMu.Unlock()
 }
 
-// ClearAll drops every thread's conversation history (/llama clear).
+// ClearThread drops the conversation history of one thread. When the thread
+// is aliased to a conversation key, only the alias is dropped — the
+// conversation's history lives on under its own key (the user's dialogue
+// continues).
+func (a *ChatAdapter) ClearThread(threadTS string) {
+	a.histMu.Lock()
+	_, aliased := a.threadAlias[threadTS]
+	delete(a.threadAlias, threadTS)
+	if !aliased {
+		// The thread carries its own history; the aliased case keeps the
+		// conversation's history alive under its key.
+		delete(a.history, threadTS)
+	}
+	a.histMu.Unlock()
+}
+
+// ClearAll drops every thread's conversation history and every thread alias
+// (/llama clear).
 func (a *ChatAdapter) ClearAll() {
 	a.histMu.Lock()
 	a.history = map[string][]anthropicMessage{}
+	a.threadAlias = map[string]string{}
 	a.histMu.Unlock()
 }
 
@@ -168,6 +202,14 @@ func (a *ChatAdapter) ClearContext() { a.ClearAll() }
 
 // compile-time check that ChatAdapter satisfies the optional clear interface.
 var _ ContextClearer = (*ChatAdapter)(nil)
+
+// compile-time check that ChatAdapter satisfies the optional contextual
+// interface (Chat(ctx, key, prompt) — the dispatcher's ask|chat path).
+var _ ContextualChatter = (*ChatAdapter)(nil)
+
+// compile-time check that ChatAdapter satisfies the optional thread-binding
+// interface (BindThread — the dispatcher's thread seeding).
+var _ ThreadBinder = (*ChatAdapter)(nil)
 
 // sendMessages POSTs the message list to the proxy's /v1/messages endpoint
 // and returns the concatenated text of the response.

@@ -448,11 +448,25 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			ctrl  *orchestrator.Control
 		)
 		if cfg.SlackEnabled {
+			// The empty-allowlist warning is duplicated to the process
+			// stderr here, before the bot starts: this runs synchronously
+			// before Claude Code (the TUI) exists, so it cannot corrupt it.
+			// The bot itself logs the same warning to slack.log.
+			if len(cfg.SlackAllowedUsers) == 0 {
+				fmt.Fprint(stderr, i18n.T(i18n.MsgWarnSlackNoUsers))
+			}
 			ctrl = orchestrator.NewControl()
 			status := &slack.StatusInfo{}
 			adapter := slack.NewAutoAdapter(ctrl, status)
+			// Bot diagnostics go to the slack.log file sink, never to the
+			// process stderr (the TUI's). A failure is non-fatal: the bot
+			// runs with io.Discard.
+			slackLog, slackLogFile := OpenSlackLog(home, stdout, cfg.Verbose)
+			if slackLogFile != nil {
+				defer slackLogFile.Close()
+			}
 			bot, botCancel, berr := startSlackBot(context.Background(), cfg, adapter,
-				slack.ModeAuto, stderr)
+				slack.ModeAuto, stderr, slackLog)
 
 			if berr != nil {
 				fmt.Fprint(stderr, i18n.TF(i18n.MsgSlackConnectFailed, berr))
@@ -575,14 +589,28 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		// fatal (docs §8). The cancel stops the bot next to the proxy
 		// shutdown above.
 		if cfg.SlackEnabled {
+			// The empty-allowlist warning is duplicated to the process
+			// stderr here, before the bot starts: this runs synchronously
+			// before Claude Code (the TUI) exists, so it cannot corrupt it.
+			// The bot itself logs the same warning to slack.log.
+			if len(cfg.SlackAllowedUsers) == 0 {
+				fmt.Fprint(stderr, i18n.T(i18n.MsgWarnSlackNoUsers))
+			}
 			var catalog []string
 			for alias := range cfg.Profiles {
 				catalog = append(catalog, alias)
 			}
 			chatSwapper := newProxySwapper(baseURL, cfg.ProxyToken, catalog)
 			adapter := slack.NewChatAdapter(baseURL, cfg.ProxyToken, chatSwapper)
+			// Bot diagnostics go to the slack.log file sink, never to the
+			// process stderr (the TUI's). A failure is non-fatal: the bot
+			// runs with io.Discard.
+			slackLog, slackLogFile := OpenSlackLog(home, stdout, cfg.Verbose)
+			if slackLogFile != nil {
+				defer slackLogFile.Close()
+			}
 			_, botCancel, berr := startSlackBot(context.Background(), cfg, adapter,
-				slack.ModeChat, stderr)
+				slack.ModeChat, stderr, slackLog)
 			if berr != nil {
 				fmt.Fprint(stderr, i18n.TF(i18n.MsgSlackConnectFailed, berr))
 			} else {

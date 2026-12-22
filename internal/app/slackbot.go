@@ -25,20 +25,29 @@ var newSlackBot = slack.NewBot
 //   - CHAT (Claude Code in front of the proxy): the bot answers questions
 //     against the local model and switches models through the swapper.
 //
+// logWriter receives the bot's runtime diagnostics (WARNING lines, audit
+// lines) — typically the slack.log file sink, never the process stderr,
+// which belongs to the Claude Code TUI in interactive mode. When nil, the
+// bot falls back to io.Discard.
+//
 // It returns the bot (the caller wires it as the EventsHandler's Notifier)
 // and a cancel func that stops the connection; callers defer the cancel next
 // to the other cleanup. The bot is never on the critical path: a connection
-// failure is a WARNING on stderr and Run returns nil, so llama-runner keeps
+// failure is a WARNING in logWriter and Run returns nil, so llama-runner keeps
 // running without notifications.
 func startSlackBot(ctx context.Context, cfg *config.Config, adapter slack.Adapter,
-	mode slack.Mode, stderr io.Writer) (*slack.Bot, context.CancelFunc, error) {
+	mode slack.Mode, stderr io.Writer, logWriter io.Writer) (*slack.Bot, context.CancelFunc, error) {
 
+	if logWriter == nil {
+		logWriter = io.Discard
+	}
 	botCfg := slack.BotConfig{
 		Token:        cfg.SlackToken,
 		AppToken:     cfg.SlackAppToken,
 		Channel:      cfg.SlackChannel,
 		AllowedUsers: cfg.SlackAllowedUsers,
-		Stderr:       stderr,
+		Stderr:       logWriter,
+		Audit:        logWriter,
 	}
 	bot, err := newSlackBot(botCfg, adapter, mode)
 	if err != nil {

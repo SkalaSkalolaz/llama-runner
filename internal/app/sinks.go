@@ -78,6 +78,28 @@ func (sl ServerLog) Close() {
 	}
 }
 
+// OpenSlackLog returns the file sink for Slack bot diagnostics:
+// ~/.cache/llama-runner/slack.log, created with mode 0600. Unlike
+// OpenServerLog a failure here is not fatal — the bot simply runs without a
+// log, and -v says so. The returned file (nil when no sink could be opened)
+// is what the caller must close; the writer is never nil (io.Discard on
+// failure), so the bot never writes to the process stderr (which belongs to
+// the Claude Code TUI in interactive mode).
+func OpenSlackLog(home string, stdout io.Writer, verbose bool) (io.Writer, *os.File) {
+	logPath := config.ExpandHome("~/.cache/llama-runner/slack.log", home)
+	if mkErr := os.MkdirAll(filepath.Dir(logPath), 0o700); mkErr != nil {
+		return io.Discard, nil
+	}
+	pf, openErr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if openErr != nil {
+		return io.Discard, nil
+	}
+	if verbose {
+		fmt.Fprint(stdout, i18n.TF(i18n.MsgSlackLogFile, logPath))
+	}
+	return pf, pf
+}
+
 // OpenProxyLog returns the file sink for proxy diagnostics when llama-server
 // has no log file of its own: ~/.cache/llama-runner/proxy.log, created with
 // mode 0600. Unlike OpenServerLog a failure here is not fatal — the proxy

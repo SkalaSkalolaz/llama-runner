@@ -154,6 +154,7 @@ const (
 	MsgStartingProxy           = "starting_proxy"
 	MsgStartingProxyLocal      = "starting_proxy_local"
 	MsgProxyLogFile            = "proxy_log_file"
+	MsgSlackLogFile            = "slack_log_file"
 	MsgWarnProxyLogDisabled    = "warn_proxy_log_disabled"
 	MsgErrProxyStart           = "err_proxy_start"
 	MsgProxyNotUp              = "proxy_not_up"
@@ -612,6 +613,7 @@ var messages = map[string]i18nMessage{
 	MsgStartingProxy:          {"Запуск прокси на %s (llama → %s, openai → %s)", "Starting the proxy on %s (llama → %s, openai → %s)"},
 	MsgStartingProxyLocal:     {"Запуск прокси на %s (все запросы → %s)", "Starting the proxy on %s (all requests → %s)"},
 	MsgProxyLogFile:           {"Логи прокси: %s", "Proxy logs: %s"},
+	MsgSlackLogFile:           {"Лог Slack: %s", "Slack log: %s"},
 	MsgWarnProxyLogDisabled:   {"предупреждение: не удалось открыть лог-файл для [proxy] — логи прокси отключены, чтобы не портить TUI Claude Code", "warning: could not open the [proxy] log file — proxy logging is disabled to avoid corrupting the Claude Code TUI"},
 	MsgErrProxyStart:          {"ошибка запуска прокси: %v", "failed to start the proxy: %v"},
 	MsgProxyNotUp:             {"прокси не поднялся: %v", "the proxy did not come up: %v"},
@@ -892,7 +894,7 @@ var messages = map[string]i18nMessage{
 	MsgSlackReconnecting:   {"переподключение к Slack через %v (попытка %d)...", "reconnecting to Slack in %v (attempt %d)..."},
 	MsgSlackUnauthorized:   {"команда отклонена: у вас нет прав управлять этим ботом", "command rejected: you are not allowed to control this bot"},
 	MsgSlackHelpAuto:       {"Команды: /llama status | pause | resume | abort | retry <шаг> | skip <шаг> | help", "Commands: /llama status | pause | resume | abort | retry <step> | skip <step> | help"},
-	MsgSlackHelpChat:       {"Команды: /llama ask <вопрос> | chat <сообщение> | model [алиас] | clear | help", "Commands: /llama ask <question> | chat <message> | model [alias] | clear | help"},
+	MsgSlackHelpChat:       {"Команды: /llama ask <вопрос> | chat <сообщение> | model [алиас] | clear | help. ask/chat помнят контекст диалога на пользователя; продолжайте сообщением в треде ответа; /llama clear сбрасывает контекст.", "Commands: /llama ask <question> | chat <message> | model [alias] | clear | help. ask/chat remember the per-user conversation context; continue by replying in the answer's thread; /llama clear resets the context."},
 	MsgSlackWelcomeAuto:    {"🦙 llama-runner: авто-режим. Задача: %s. Шагов: %d. Отчёты о ходе выполнения — в этом канале.", "🦙 llama-runner: auto mode. Task: %s. Steps: %d. Progress reports arrive in this channel."},
 	MsgSlackWelcomeChat:    {"🦙 llama-runner: чат-режим. Модель: %s. Спросите что угодно: /llama ask <вопрос>", "🦙 llama-runner: chat mode. Model: %s. Ask anything: /llama ask <question>"},
 	MsgSlackRunStarted:     {"🚀 Запуск задачи: %s\nПлан: %d шагов", "🚀 Task started: %s\nPlan: %d steps"},

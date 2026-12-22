@@ -166,6 +166,56 @@ func TestOpenProxyLog_FailureIsSilentlyNonFatal(t *testing.T) {
 	}
 }
 
+func TestOpenSlackLog_CreatesCacheFile(t *testing.T) {
+	root := t.TempDir()
+	out := newBuffer()
+
+	w, f := OpenSlackLog(root, out, true)
+	if f == nil || w == nil {
+		t.Fatalf("sink = (%v, %v), want opened file", w, f)
+	}
+	defer f.Close()
+
+	logPath := filepath.Join(root, ".cache", "llama-runner", "slack.log")
+	info, statErr := os.Stat(logPath)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("slack log mode = %o, want 600", info.Mode().Perm())
+	}
+	if out.String() == "" {
+		t.Error("-v should report the slack log path")
+	}
+	if !strings.Contains(out.String(), logPath) {
+		t.Errorf("slack log path not reported: %q", out.String())
+	}
+}
+
+func TestOpenSlackLog_FailureIsNonFatalDiscard(t *testing.T) {
+	root := t.TempDir()
+	// Block the cache directory so the log file cannot be created.
+	if err := os.WriteFile(filepath.Join(root, ".cache"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := newBuffer()
+	w, f := OpenSlackLog(root, out, false)
+	if f != nil {
+		t.Errorf("file = %v, want nil on failure", f)
+		f.Close()
+	}
+	if w == nil {
+		t.Fatal("writer = nil, want io.Discard fallback")
+	}
+	// The fallback must be usable (never the process stderr).
+	if _, err := w.Write([]byte("x")); err != nil {
+		t.Errorf("fallback writer write: %v", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("failure should be silent, got %q", out.String())
+	}
+}
+
 func TestServerLog_CloseIsIdempotentForEmptySink(t *testing.T) {
 	sl := ServerLog{}
 	sl.Close()

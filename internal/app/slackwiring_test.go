@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -105,7 +106,9 @@ var errSeamStop = errors.New("seam stop")
 // TestStartSlackBot_SeamForwardsConfig verifies the construction seam: a
 // replaced newSlackBot receives the slack config fields, the adapter and the
 // mode, and a construction error propagates to the caller (so the bot is
-// never launched on a bad config).
+// never launched on a bad config). The log writer must reach both
+// BotConfig.Stderr and BotConfig.Audit — the bot's runtime diagnostics go to
+// the slack.log sink, never to the process stderr (the TUI's).
 func TestStartSlackBot_SeamForwardsConfig(t *testing.T) {
 	var gotCfg slack.BotConfig
 	var gotMode slack.Mode
@@ -124,12 +127,19 @@ func TestStartSlackBot_SeamForwardsConfig(t *testing.T) {
 		SlackChannel:  "C123",
 	}
 	adapter := slack.NewAutoAdapter(nil, nil)
-	_, _, err := startSlackBot(context.Background(), cfg, adapter, slack.ModeAuto, &bytes.Buffer{})
+	logWriter := &bytes.Buffer{}
+	_, _, err := startSlackBot(context.Background(), cfg, adapter, slack.ModeAuto, &bytes.Buffer{}, logWriter)
 	if !errors.Is(err, errSeamStop) {
 		t.Fatalf("err = %v, want errSeamStop", err)
 	}
 	if gotCfg.Token != "xoxb-test" || gotCfg.AppToken != "xapp-test" || gotCfg.Channel != "C123" {
 		t.Errorf("bot cfg = %+v, want the slack fields forwarded", gotCfg)
+	}
+	if gotCfg.Stderr != io.Writer(logWriter) {
+		t.Errorf("bot cfg.Stderr = %v, want the log writer", gotCfg.Stderr)
+	}
+	if gotCfg.Audit != io.Writer(logWriter) {
+		t.Errorf("bot cfg.Audit = %v, want the log writer", gotCfg.Audit)
 	}
 	if gotMode != slack.ModeAuto {
 		t.Errorf("mode = %v, want ModeAuto", gotMode)

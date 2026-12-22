@@ -310,6 +310,24 @@ func (b *Bot) SendInThread(threadTS, text string) error {
 	return err
 }
 
+// SendSeed posts a plain text message to the configured channel and returns
+// the timestamp of the posted message, so the caller can bind a thread to it
+// (ThreadSeeder). The clip happens here, at the transport level, exactly as
+// in Send.
+func (b *Bot) SendSeed(text string) (string, error) {
+	// PostMessageContext returns (channelID, timestamp, err): the timestamp
+	// is the SECOND string — the thread ts the caller binds to.
+	_, ts, err := b.api.PostMessageContext(context.Background(), b.channel,
+		slack.MsgOptionText(clip(text), false))
+	if err != nil {
+		return "", err
+	}
+	if ts == "" {
+		return "", errors.New("slack returned no message timestamp")
+	}
+	return ts, nil
+}
+
 // SendWithButtons posts a Block Kit message carrying action buttons. Each
 // button's Value is the action payload the bot parses on click (e.g.
 // "retry:1"). It implements Notifier.

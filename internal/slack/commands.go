@@ -43,6 +43,35 @@ type ContextClearer interface {
 	ClearContext()
 }
 
+// ContextualChatter is an optional Adapter extension: an adapter that keeps a
+// per-conversation context implements it, so /llama ask|chat can carry the
+// user's conversation history instead of a stateless one-shot Ask. ChatAdapter
+// satisfies it (Chat(ctx, key, prompt) with key = "user:"+userID); adapters
+// without context need not — the dispatcher falls back to Ask.
+type ContextualChatter interface {
+	// Chat answers a prompt within the conversation identified by key.
+	Chat(ctx context.Context, key, prompt string) (string, error)
+}
+
+// ThreadBinder is an optional Adapter extension: an adapter that can attach a
+// Slack thread to a conversation key implements it, so a thread seeded from a
+// slash-command answer continues that conversation. ChatAdapter implements it
+// (threadAlias map under histMu).
+type ThreadBinder interface {
+	// BindThread records that threadTS belongs to the conversation convKey.
+	BindThread(threadTS, convKey string)
+}
+
+// ThreadSeeder is an optional Notifier extension: a notifier that can post a
+// message and return its thread timestamp implements it, so the dispatcher
+// can seed a thread for a slash-command answer and bind it to the user's
+// conversation. Bot implements it (SendSeed); notifiers without it need not —
+// the dispatcher falls back to the plain Send.
+type ThreadSeeder interface {
+	// SendSeed posts text and returns the timestamp of the posted message.
+	SendSeed(text string) (threadTS string, err error)
+}
+
 // ParseCommand parses the text of a slash command. The leading "/llama" (or
 // any leading slash token) is stripped, then the first word is the name and
 // the rest are the args. An empty or nameless text yields an empty Name.
@@ -194,12 +223,38 @@ func (d *Dispatcher) routeChat(ctx context.Context, cmd Command) error {
 		if cmd.Args == "" {
 			return d.notify.Send(FormatMissingArg(FormatHelp(ModeChat)))
 		}
-		reply, err := d.adapter.Ask(ctx, cmd.Args)
+		// Contextual path: when the adapter keeps a per-conversation
+		// context (ContextualChatter), the turn runs under the user's
+		// conversation key so ask/chat remember the dialogue. Adapters
+		// without context fall back to the stateless Ask (backward
+		// compatibility).
+		var reply string
+		var err error
+		if cc, ok := d.adapter.(ContextualChatter); ok {
+			reply, err = cc.Chat(ctx, "user:"+cmd.UserID, cmd.Args)
+		} else {
+			reply, err = d.adapter.Ask(ctx, cmd.Args)
+		}
 		if err != nil {
 			return d.notify.Send(FormatAskError(err))
 		}
 		// No clip here: the Bot clips at the transport level (Send), and
 		// clipping twice would truncate the reply before the transport cap.
+		//
+		// Thread seeding: when the notifier can post a message and return
+		// its timestamp (ThreadSeeder), the answer opens a thread and the
+		// thread is bound to the user's conversation key, so follow-up
+		// messages in that thread continue the dialogue. Any failure (or a
+		// notifier without the interface) falls back to the plain Send —
+		// existing mocks keep working.
+		if seeder, ok := d.notify.(ThreadSeeder); ok {
+			if ts, serr := seeder.SendSeed(reply); serr == nil && ts != "" {
+				if binder, ok := d.adapter.(ThreadBinder); ok {
+					binder.BindThread(ts, "user:"+cmd.UserID)
+				}
+				return nil
+			}
+		}
 		return d.notify.Send(reply)
 	case "model":
 		if cmd.Args == "" {

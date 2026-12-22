@@ -279,8 +279,10 @@ safe behind NAT/firewall). The bot works in two modes:
   There is no `switch` command: the orchestrator owns the model, each step
   runs on its planned model.
 - **CHAT** (without `-p auto`): chat interface to the local model through the
-  proxy — `/llama ask|chat|model|clear`. Conversation context is kept per
-  Slack thread (FIFO, 20 messages); `/llama clear` drops it.
+  proxy — `/llama ask|chat|model|clear`. CHAT: ask/chat lead a contextual
+  dialogue per user (FIFO 20); the answer can be continued by a message in
+  its thread; `/llama clear` resets it; the bot log is
+  `~/.cache/llama-runner/slack.log`, the Claude Code terminal stays clean.
 
 **Setup (Slack App Manager):**
 1. Create an app, enable **Socket Mode**, generate an app-level token

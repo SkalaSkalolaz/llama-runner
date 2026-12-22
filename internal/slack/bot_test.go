@@ -2,11 +2,73 @@ package slack
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/slack-go/slack"
 )
+
+func TestBotSendSeed(t *testing.T) {
+	var gotPath string
+	var gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		buf := new(bytes.Buffer)
+		_, _ = buf.ReadFrom(r.Body)
+		gotBody = buf.String()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"111.222"}`))
+	}))
+	defer srv.Close()
+
+	b, err := NewBot(BotConfig{
+		Token:    "xoxb-1",
+		AppToken: "xapp-1",
+		Channel:  "C123",
+	}, &mockAdapter{}, ModeChat)
+	if err != nil {
+		t.Fatalf("NewBot returned %v", err)
+	}
+	b.api = slack.New("xoxb-1", slack.OptionAPIURL(srv.URL+"/"))
+
+	ts, err := b.SendSeed("hello thread")
+	if err != nil {
+		t.Fatalf("SendSeed returned %v", err)
+	}
+	if ts != "111.222" {
+		t.Errorf("ts = %q, want 111.222 (the message timestamp, not the channel)", ts)
+	}
+	if gotPath != "/chat.postMessage" {
+		t.Errorf("path = %q, want /chat.postMessage", gotPath)
+	}
+	if !strings.Contains(gotBody, "hello+thread") && !strings.Contains(gotBody, "hello thread") {
+		t.Errorf("body = %q, want the message text", gotBody)
+	}
+}
+
+func TestBotSendSeedError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"ok":false,"error":"ratelimited"}`))
+	}))
+	defer srv.Close()
+
+	b, err := NewBot(BotConfig{
+		Token:    "xoxb-1",
+		AppToken: "xapp-1",
+		Channel:  "C123",
+	}, &mockAdapter{}, ModeChat)
+	if err != nil {
+		t.Fatalf("NewBot returned %v", err)
+	}
+	b.api = slack.New("xoxb-1", slack.OptionAPIURL(srv.URL))
+
+	if _, err := b.SendSeed("x"); err == nil {
+		t.Error("SendSeed must fail on a non-200 response")
+	}
+}
 
 func TestNewBotValidation(t *testing.T) {
 	adapter := &mockAdapter{}
