@@ -715,6 +715,14 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		finalMCPConfig = switchMCPConfigFile
 	}
 
+	// --- Status line (-statusline) ---
+	// Generate the script and print the settings snippet before Claude Code
+	// starts, so the user can wire it up while the session is already up.
+	// A write failure is a WARNING, never fatal.
+	if cfg.Statusline {
+		setupStatusline(home, stdout, stderr)
+	}
+
 	// --- Locate claude ---
 	claudePath := config.ExpandHome(cfg.ClaudeBin, home)
 	if resolved, lookErr := cmdRunner.LookPath(claudePath); lookErr == nil {

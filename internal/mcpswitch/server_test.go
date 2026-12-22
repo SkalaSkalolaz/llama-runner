@@ -107,6 +107,9 @@ func TestMCP_ToolsCall_Success(t *testing.T) {
 	if !strings.Contains(text, "deep") {
 		t.Errorf("result text missing model name: %s", text)
 	}
+	if !strings.Contains(text, "/model switch-to:") {
+		t.Errorf("result text missing switch hint: %s", text)
+	}
 }
 
 func TestMCP_ToolsCall_ProxyError(t *testing.T) {

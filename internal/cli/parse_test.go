@@ -64,6 +64,47 @@ func TestParseFlags_Defaults(t *testing.T) {
 	}
 }
 
+func TestParseFlags_Statusline(t *testing.T) {
+	t.Run("default false", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		var buf bytes.Buffer
+		cfg, err := ParseFlags([]string{}, &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Statusline {
+			t.Error("Statusline should default to false")
+		}
+	})
+	t.Run("flag true", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		var buf bytes.Buffer
+		cfg, err := ParseFlags([]string{"-statusline"}, &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Statusline {
+			t.Error("Statusline should be true with -statusline")
+		}
+	})
+	t.Run("from file", func(t *testing.T) {
+		dir := t.TempDir()
+		cfgPath := filepath.Join(dir, "config.json")
+		content := `{"statusline": true}`
+		if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		cfg, err := ParseFlagsWithHome([]string{"-config", cfgPath}, &buf, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Statusline {
+			t.Error("Statusline should be true from config file")
+		}
+	})
+}
+
 func TestParseFlags_ExplicitChatTemplate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var buf bytes.Buffer

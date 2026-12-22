@@ -84,6 +84,39 @@ func TestValidateConfig_SlackCombinations(t *testing.T) {
 	}
 }
 
+func TestValidateConfig_StatuslineCombinations(t *testing.T) {
+	base := func() *config.Config {
+		return &config.Config{
+			Host: "127.0.0.1", Port: "8080", McpAddr: "127.0.0.1:8090",
+			ReadyTimeout: 1e9,
+		}
+	}
+	tests := []struct {
+		name string
+		mut  func(*config.Config)
+		want bool // true = expect error
+	}{
+		{"statusline alone ok", func(c *config.Config) { c.Statusline = true }, false},
+		{"statusline + -server rejected", func(c *config.Config) { c.Statusline = true; c.ServerOnly = true }, true},
+		{"statusline + auto rejected", func(c *config.Config) { c.Statusline = true; c.Mode = "auto" }, true},
+		{"statusline + -update rejected", func(c *config.Config) { c.Statusline = true; c.UpdateFlag = true }, true},
+		{"no statusline + -server ok", func(c *config.Config) { c.ServerOnly = true }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := base()
+			tt.mut(cfg)
+			err := ValidateConfig(cfg)
+			if tt.want && err == nil {
+				t.Fatal("expected error")
+			}
+			if !tt.want && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
 func copyCfg(base *config.Config, maxRetries int) *config.Config {
 	c := *base
 	c.MaxRetries = maxRetries

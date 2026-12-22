@@ -27,6 +27,7 @@ const (
 	MsgErrPlanOnlyNoTask       = "err_plan_only_no_task"
 	MsgErrPlanOnlyServer       = "err_plan_only_server"
 	MsgErrPlanOnlyUpdate       = "err_plan_only_update"
+	MsgErrStatuslineMode       = "err_statusline_mode"
 	MsgErrReadyTimeoutPositive = "err_ready_timeout_positive"
 	MsgErrHostEmpty            = "err_host_empty"
 	MsgErrPortBad              = "err_port_bad"
@@ -99,6 +100,7 @@ const (
 	MsgFlagMcpAddr         = "flag_mcp_addr"
 	MsgFlagMcpConfig       = "flag_mcp_config"
 	MsgFlagMcpStrict       = "flag_mcp_strict"
+	MsgFlagStatusline      = "flag_statusline"
 	MsgFlagVersion         = "flag_version"
 	MsgFlagOpenai          = "flag_openai"
 	MsgFlagOpenaiVision    = "flag_openai_vision"
@@ -302,6 +304,10 @@ const (
 	MsgInteractiveBye        = "interactive_bye"
 	MsgInteractiveTaskFailed = "interactive_task_failed"
 
+	// --- Status line (-statusline, internal/app/statusline.go) ---
+	MsgStatuslineSnippet   = "statusline_snippet"
+	MsgWarnStatuslineWrite = "warn_statusline_write"
+
 	// --- Planner (internal/planner) ---
 	MsgErrPlanNoJSON    = "err_plan_no_json"
 	MsgErrPlanJSON      = "err_plan_json"
@@ -457,6 +463,10 @@ var messages = map[string]i18nMessage{
 		"-plan-only несовместим с -update",
 		"-plan-only is not compatible with -update",
 	},
+	MsgErrStatuslineMode: {
+		"-statusline несовместим с -server, auto-режимом и -update: статус-лайн нужен интерактивной сессии Claude Code",
+		"-statusline is not compatible with -server, auto mode or -update: the status line belongs to the interactive Claude Code session",
+	},
 	MsgErrReadyTimeoutPositive: {"-ready-timeout должен быть больше нуля", "-ready-timeout must be greater than zero"},
 	MsgErrHostEmpty:            {"-host не может быть пустым", "-host cannot be empty"},
 	MsgErrPortBad:              {"некорректный -port %q: ожидается число от 1 до 65535", "invalid -port %q: expected a number from 1 to 65535"},
@@ -558,6 +568,7 @@ var messages = map[string]i18nMessage{
 	MsgFlagMcpAddr:         {"адрес mcp-search-server", "mcp-search-server address"},
 	MsgFlagMcpConfig:       {"куда записать MCP-конфиг", "where to write the MCP config"},
 	MsgFlagMcpStrict:       {"strict-mcp-config", "strict-mcp-config"},
+	MsgFlagStatusline:      {"сгенерировать statusline.sh и напечатать snippet для Claude Code", "generate statusline.sh and print the Claude Code settings snippet"},
 	MsgFlagVersion:         {"показать версию", "show version"},
 	MsgFlagOpenai:          {"URL OpenAI-совместимого API", "OpenAI-compatible API URL"},
 	MsgFlagOpenaiVision:    {"внешний OpenAI-провайдер поддерживает изображения (блоки image конвертируются в image_url)", "the external OpenAI provider accepts images (image blocks are converted to image_url)"},
@@ -783,6 +794,14 @@ var messages = map[string]i18nMessage{
 	MsgInteractiveTaskFailed: {
 		"Задача завершилась с кодом %d. Введите новую задачу или 'exit'.",
 		"Task exited with code %d. Enter a new task or 'exit'.",
+	},
+	MsgStatuslineSnippet: {
+		"Добавьте в ~/.claude/settings.json: %s",
+		"Add to ~/.claude/settings.json: %s",
+	},
+	MsgWarnStatuslineWrite: {
+		"предупреждение: не удалось записать statusline.sh: %v — статус-лайн не будет сгенерирован",
+		"warning: could not write statusline.sh: %v — the status line will not be generated",
 	},
 	MsgAutoSwitchIgnored: {
 		"auto: ручное переключение на %q проигнорировано — моделью владеет оркестратор",

@@ -236,6 +236,10 @@ func (s *Server) callSwitch(alias string) (map[string]any, error) {
 	if prev, ok := result["prev"].(string); ok && prev != "" {
 		msg = fmt.Sprintf("Switched from %s to %s", prev, alias)
 	}
+	// The Claude Code UI label is pinned at launch and does not follow the
+	// proxy's routing; tell the model how the user can sync it. English
+	// literal on purpose: this text is model input, not user-facing UI.
+	msg += fmt.Sprintf(" NOTE: the Claude Code UI label still shows the startup model; to sync it, the user can run /model switch-to:%s.", alias)
 
 	return map[string]any{
 		"content": []map[string]any{

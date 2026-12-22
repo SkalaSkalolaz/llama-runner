@@ -95,6 +95,11 @@ type Config struct {
 	McpAddr      string
 	McpConfigOut string
 	McpStrict    bool
+	// Statusline (-statusline) generates ~/.config/llama-runner/statusline.sh
+	// and prints the settings.json snippet for the Claude Code status line.
+	// The snippet is printed, never written to ~/.claude automatically.
+	// Incompatible with -server, auto mode and -update (see ValidateConfig).
+	Statusline bool
 
 	// External OpenAI-compatible provider
 	OpenAIBaseURL string

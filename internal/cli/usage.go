@@ -119,6 +119,9 @@ Claude Code:
                        для OVH Kepler, VLM.run)
   -openai-vision       внешний OpenAI-провайдер поддерживает изображения
                        (блоки image конвертируются в image_url)
+  -statusline          сгенерировать ~/.config/llama-runner/statusline.sh
+                       и напечатать snippet для ~/.claude/settings.json
+                       (по умолчанию false; несовместим с -server, auto, -update)
   -proxy-addr string   адрес локального прокси (по умолчанию 127.0.0.1:8082)
   -proxy-token string  токен для проверки входящих запросов прокси (пусто — без проверки)
   -proxy-allow-remote  разрешить не-loopback -proxy-addr без предупреждения
@@ -314,6 +317,9 @@ Claude Code:
                        for OVH Kepler, VLM.run)
   -openai-vision       the external OpenAI provider accepts images
                        (image blocks are converted to image_url)
+  -statusline          generate ~/.config/llama-runner/statusline.sh and
+                       print the snippet for ~/.claude/settings.json
+                       (default false; incompatible with -server, auto, -update)
   -proxy-addr string   local proxy address (default 127.0.0.1:8082)
   -proxy-token string  proxy auth token for incoming requests (empty = no check)
   -proxy-allow-remote  allow non-loopback -proxy-addr without warning

@@ -189,6 +189,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.StringVar(&cfg.McpAddr, "mcp-addr", cfg.McpAddr, i18n.T(i18n.MsgFlagMcpAddr))
 	fs.StringVar(&cfg.McpConfigOut, "mcp-config", cfg.McpConfigOut, i18n.T(i18n.MsgFlagMcpConfig))
 	fs.BoolVar(&cfg.McpStrict, "mcp-strict", cfg.McpStrict, i18n.T(i18n.MsgFlagMcpStrict))
+	fs.BoolVar(&cfg.Statusline, "statusline", cfg.Statusline, i18n.T(i18n.MsgFlagStatusline))
 
 	fs.BoolVar(&cfg.VersionFlag, "version", false, i18n.T(i18n.MsgFlagVersion))
 

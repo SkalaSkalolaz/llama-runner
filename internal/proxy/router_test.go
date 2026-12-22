@@ -381,3 +381,94 @@ func TestRouter_InternalModelRequiresGet(t *testing.T) {
 		t.Errorf("code = %d, want 405", w.Code)
 	}
 }
+
+func TestRouter_InternalModelBudget(t *testing.T) {
+	tests := []struct {
+		name       string
+		profiles   map[string]*config.Config
+		active     string
+		wantCtx    float64 // expected "context" field; 0 means absent
+		wantPar    float64 // expected "parallel" field; 0 means absent
+		wantAbsent bool    // expect neither field in the response
+	}{
+		{
+			name: "router mode with profiles",
+			profiles: map[string]*config.Config{
+				"qwen4-coder": {CtxSize: "196608", Parallel: "1"},
+			},
+			active:  "qwen4-coder",
+			wantCtx: 196608,
+			wantPar: 1,
+		},
+		{
+			name: "parallel=2 splits context per slot",
+			profiles: map[string]*config.Config{
+				"qwen4-coder": {CtxSize: "196608", Parallel: "2"},
+			},
+			active:  "qwen4-coder",
+			wantCtx: 98304,
+			wantPar: 2,
+		},
+		{
+			name:       "unknown profile keeps old shape",
+			profiles:   map[string]*config.Config{},
+			active:     "qwen4-coder",
+			wantAbsent: true,
+		},
+		{
+			name: "garbage ctx keeps old shape",
+			profiles: map[string]*config.Config{
+				"qwen4-coder": {CtxSize: "auto"},
+			},
+			active:     "qwen4-coder",
+			wantAbsent: true,
+		},
+		{
+			name: "empty parallel means one slot",
+			profiles: map[string]*config.Config{
+				"qwen4-coder": {CtxSize: "65536"},
+			},
+			active:  "qwen4-coder",
+			wantCtx: 65536,
+			wantPar: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &proxyHandler{
+				cfg: &config.Config{
+					RouterMode: true,
+					Alias:      tt.active,
+					Profiles:   tt.profiles,
+				},
+			}
+			h.initRouterState([]string{tt.active})
+
+			w := httptest.NewRecorder()
+			h.handleInternalModel(w, httptest.NewRequest("GET", "/internal/model", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("code = %d, body = %s", w.Code, w.Body.String())
+			}
+			var resp map[string]any
+			json.NewDecoder(w.Body).Decode(&resp)
+			if resp["active"] != tt.active {
+				t.Errorf("active = %v, want %s", resp["active"], tt.active)
+			}
+			if tt.wantAbsent {
+				if _, ok := resp["context"]; ok {
+					t.Errorf("context = %v, want absent", resp["context"])
+				}
+				if _, ok := resp["parallel"]; ok {
+					t.Errorf("parallel = %v, want absent", resp["parallel"])
+				}
+				return
+			}
+			if got, ok := resp["context"].(float64); !ok || got != tt.wantCtx {
+				t.Errorf("context = %v, want %v", resp["context"], tt.wantCtx)
+			}
+			if got, ok := resp["parallel"].(float64); !ok || got != tt.wantPar {
+				t.Errorf("parallel = %v, want %v", resp["parallel"], tt.wantPar)
+			}
+		})
+	}
+}

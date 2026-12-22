@@ -125,6 +125,15 @@ func ValidateConfig(cfg *config.Config) error {
 	if cfg.SwitchTool && cfg.RestartMode {
 		return i18n.Errorv(i18n.MsgErrSwitchToolRestart)
 	}
+	// -statusline generates the statusline.sh script and prints the settings
+	// snippet for the interactive Claude Code session. It has nothing to do
+	// with -server (no Claude Code), auto mode (headless steps) or -update
+	// (no session at all) — all three are rejected outright.
+	if cfg.Statusline {
+		if cfg.ServerOnly || cfg.AutoMode() || cfg.UpdateFlag {
+			return i18n.Errorv(i18n.MsgErrStatuslineMode)
+		}
+	}
 	// Slack: the bot needs both tokens to connect via Socket Mode. They may
 	// come from flags or the environment (resolved in ParseFlagsWithHome), so
 	// by here an empty value means "nowhere to find it" — a hard error rather

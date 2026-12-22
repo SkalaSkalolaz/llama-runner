@@ -157,6 +157,7 @@ type FileConfig struct {
 	McpAddr              *string `json:"mcpAddr,omitempty"`
 	McpConfigOut         *string `json:"mcpConfig,omitempty"`
 	McpStrict            *bool   `json:"mcpStrict,omitempty"`
+	Statusline           *bool   `json:"statusline,omitempty"`
 
 	// Router mode
 	ModelsMax          *string `json:"modelsMax,omitempty"`
@@ -296,6 +297,7 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	set(&cfg.McpAddr, fc.McpAddr)
 	set(&cfg.McpConfigOut, fc.McpConfigOut)
 	setB(&cfg.McpStrict, fc.McpStrict)
+	setB(&cfg.Statusline, fc.Statusline)
 
 	set(&cfg.OpenAIBaseURL, fc.OpenAIBaseURL)
 	set(&cfg.OpenAIKey, fc.OpenAIKey)

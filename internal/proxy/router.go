@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
@@ -179,9 +180,45 @@ func (h *proxyHandler) handleInternalModel(w http.ResponseWriter, r *http.Reques
 	if active == "" && h.cfg != nil {
 		active = h.cfg.Alias
 	}
-	convert.WriteJSON(w, http.StatusOK, map[string]any{
-		"active": active,
-	})
+	resp := map[string]any{"active": active}
+	if ctx, par := h.activeModelBudget(); ctx > 0 && par > 0 {
+		resp["context"] = ctx
+		resp["parallel"] = par
+	}
+	convert.WriteJSON(w, http.StatusOK, resp)
+}
+
+// activeModelBudget returns the per-slot context window and slot count of
+// the currently active model, mirroring cli.ContextTokensPerSlot semantics
+// without importing the cli package: CtxSize / Parallel, where an empty
+// Parallel means one slot. Both values are 0 when the active model has no
+// known profile or its numbers are not positive integers ("auto", "-1",
+// garbage) — callers then omit the fields from the response.
+//
+// Profiles is immutable after startup, so no lock is taken for its read;
+// the active alias is fetched via getActiveModel (which takes routerMu
+// itself) before this function touches cfg.
+func (h *proxyHandler) activeModelBudget() (ctx, parallel int) {
+	if h.cfg == nil {
+		return 0, 0
+	}
+	pc := h.cfg.Profiles[h.getActiveModel()]
+	if pc == nil {
+		return 0, 0
+	}
+	c, err := strconv.Atoi(strings.TrimSpace(pc.CtxSize))
+	if err != nil || c <= 0 {
+		return 0, 0
+	}
+	p := 1
+	if s := strings.TrimSpace(pc.Parallel); s != "" {
+		v, err := strconv.Atoi(s)
+		if err != nil || v <= 0 {
+			return 0, 0
+		}
+		p = v
+	}
+	return c / p, p
 }
 
 // prewarmModel sends POST /models/load to the router. Errors are logged but
