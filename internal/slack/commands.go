@@ -72,6 +72,18 @@ type ThreadSeeder interface {
 	SendSeed(text string) (threadTS string, err error)
 }
 
+// ToolChatter is an optional Adapter extension: an adapter that supports the
+// tool-use agent loop implements it, so /llama tool can execute tools on
+// behalf of the user. ChatAdapter implements it (Tool method); adapters
+// without tool support need not — the dispatcher reports "not supported".
+type ToolChatter interface {
+	// Tool executes a tool-use agent loop: sends the prompt with tool
+	// definitions, executes any tool_use blocks, and loops until the model
+	// returns a final text response. The actionLog callback receives one
+	// line per tool invocation for audit.
+	Tool(ctx context.Context, prompt string, actionLog func(string)) (string, error)
+}
+
 // ParseCommand parses the text of a slash command. The leading "/llama" (or
 // any leading slash token) is stripped, then the first word is the name and
 // the rest are the args. An empty or nameless text yields an empty Name.
@@ -272,6 +284,24 @@ func (d *Dispatcher) routeChat(ctx context.Context, cmd Command) error {
 			cc.ClearContext()
 		}
 		return d.notify.Send(FormatCleared())
+	case "tool":
+		if cmd.Args == "" {
+			return d.notify.Send(FormatMissingArg(FormatHelp(ModeChat)))
+		}
+		// Tool-use agent loop: the adapter must implement ToolChatter.
+		tc, ok := d.adapter.(ToolChatter)
+		if !ok {
+			return d.notify.Send(FormatAskError(fmt.Errorf("tool command not supported")))
+		}
+		// Execute the tool loop with audit logging.
+		reply, err := tc.Tool(ctx, cmd.Args, func(action string) {
+			// Audit log each tool action.
+			d.auditCommand(cmd.UserID, Command{Name: "tool_action", Args: action})
+		})
+		if err != nil {
+			return d.notify.Send(FormatAskError(err))
+		}
+		return d.notify.Send(reply)
 	default:
 		return d.notify.Send(FormatUnknownCommand(cmd.Name, FormatHelp(ModeChat)))
 	}

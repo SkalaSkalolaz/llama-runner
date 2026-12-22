@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -82,7 +83,18 @@ func NewChatAdapter(baseURL, proxyToken string, swapper ChatSwapper) *ChatAdapte
 // anthropicMessage is one message in an Anthropic messages request.
 type anthropicMessage struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"` // string or []contentBlock
+}
+
+// contentBlock is one block of content in a message (text, tool_use, tool_result).
+type contentBlock struct {
+	Type      string         `json:"type"`
+	Text      string         `json:"text,omitempty"`
+	ID        string         `json:"id,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	Input     map[string]any `json:"input,omitempty"`
+	ToolUseID string         `json:"tool_use_id,omitempty"`
+	IsError   bool           `json:"is_error,omitempty"`
 }
 
 // anthropicRequest is the body POSTed to the proxy's /v1/messages endpoint.
@@ -90,19 +102,24 @@ type anthropicRequest struct {
 	Model    string             `json:"model"`
 	MaxToken int                `json:"max_tokens"`
 	Messages []anthropicMessage `json:"messages"`
+	Tools    []ToolDefinition   `json:"tools,omitempty"`
 	Stream   bool               `json:"stream"`
 }
 
 // anthropicContentBlock is one content block of an Anthropic response.
 type anthropicContentBlock struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type  string         `json:"type"`
+	Text  string         `json:"text"`
+	ID    string         `json:"id,omitempty"`
+	Name  string         `json:"name,omitempty"`
+	Input map[string]any `json:"input,omitempty"`
 }
 
 // anthropicResponse is the (non-streaming) response from /v1/messages.
 type anthropicResponse struct {
-	Content []anthropicContentBlock `json:"content"`
-	Error   *struct {
+	Content    []anthropicContentBlock `json:"content"`
+	StopReason string                  `json:"stop_reason,omitempty"`
+	Error      *struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -159,6 +176,156 @@ func (a *ChatAdapter) Chat(ctx context.Context, threadTS, prompt string) (string
 	return reply, nil
 }
 
+// Tool executes a tool-use agent loop: sends the prompt with tool definitions,
+// executes any tool_use blocks the model requests, and loops until the model
+// returns a final text response (stop_reason != "tool_use"). Returns the final
+// text. The actionLog callback receives one line per tool invocation for audit.
+//
+// Implements ToolChatter. The tool executor is created internally (file tools
+// confined to the working directory, command tools with timeout). The loop is
+// bounded to 8 iterations to prevent runaway tool calls.
+func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(string)) (string, error) {
+	const maxIterations = 8
+
+	// Create the tool executor. Working directory is the current directory.
+	workDir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("get working directory: %w", err)
+	}
+	fileExec := NewFileToolExecutor(workDir)
+	cmdExec := NewCommandToolExecutor(workDir, 5*time.Minute, 64*1024)
+
+	// Build the initial message with the prompt.
+	messages := []anthropicMessage{
+		{Role: "user", Content: prompt},
+	}
+
+	tools := ToolDefinitions()
+
+	for i := 0; i < maxIterations; i++ {
+		// Send the request with tools.
+		resp, err := a.sendMessagesWithTools(ctx, messages, tools)
+		if err != nil {
+			return "", err
+		}
+
+		// Check if the model wants to use tools.
+		if resp.StopReason != "tool_use" {
+			// Final text response.
+			var b strings.Builder
+			for _, block := range resp.Content {
+				if block.Type == "text" {
+					b.WriteString(block.Text)
+				}
+			}
+			text := strings.TrimSpace(b.String())
+			if text == "" {
+				return "", errors.New("model returned an empty reply")
+			}
+			return text, nil
+		}
+
+		// Model wants to use tools: execute them and build the next message.
+		// First, add the assistant's response (with tool_use blocks) to history.
+		var assistantBlocks []contentBlock
+		for _, block := range resp.Content {
+			cb := contentBlock{Type: block.Type}
+			if block.Type == "text" {
+				cb.Text = block.Text
+			} else if block.Type == "tool_use" {
+				cb.Type = "tool_use"
+				cb.ID = block.ID
+				cb.Name = block.Name
+				cb.Input = block.Input
+			}
+			assistantBlocks = append(assistantBlocks, cb)
+		}
+		messages = append(messages, anthropicMessage{
+			Role:    "assistant",
+			Content: assistantBlocks,
+		})
+
+		// Execute each tool_use and collect results.
+		var toolResults []contentBlock
+		for _, block := range resp.Content {
+			if block.Type != "tool_use" {
+				continue
+			}
+			tu := ToolUse{
+				ID:    block.ID,
+				Name:  block.Name,
+				Input: block.Input,
+			}
+
+			// Log the action.
+			if actionLog != nil {
+				actionLog(formatToolAction(tu))
+			}
+
+			// Execute the tool: file tools use fileExec, command tools use cmdExec.
+			var content string
+			var err error
+			switch tu.Name {
+			case "read_file", "write_file", "list_dir":
+				content, err = fileExec.Execute(ctx, tu)
+			case "run_command":
+				content, err = cmdExec.Execute(ctx, tu)
+			default:
+				err = fmt.Errorf("unknown tool: %s", tu.Name)
+			}
+
+			tr := ToolResult{
+				Type:      "tool_result",
+				ToolUseID: tu.ID,
+				Content:   content,
+				IsError:   err != nil,
+			}
+			if err != nil {
+				tr.Content = err.Error()
+			}
+
+			toolResults = append(toolResults, contentBlock{
+				Type:      "tool_result",
+				ToolUseID: tu.ID,
+				Text:      tr.Content,
+				IsError:   tr.IsError,
+			})
+		}
+
+		// Add the tool results as a user message.
+		messages = append(messages, anthropicMessage{
+			Role:    "user",
+			Content: toolResults,
+		})
+	}
+
+	return "", fmt.Errorf("tool loop exceeded %d iterations", maxIterations)
+}
+
+// formatToolAction renders a human-readable description of a tool invocation
+// for the audit log.
+func formatToolAction(tu ToolUse) string {
+	switch tu.Name {
+	case "read_file":
+		path, _ := tu.Input["path"].(string)
+		return "read_file: " + path
+	case "write_file":
+		path, _ := tu.Input["path"].(string)
+		return "write_file: " + path
+	case "list_dir":
+		path, _ := tu.Input["path"].(string)
+		if path == "" {
+			path = "."
+		}
+		return "list_dir: " + path
+	case "run_command":
+		cmd, _ := tu.Input["command"].(string)
+		return "run_command: " + cmd
+	default:
+		return tu.Name
+	}
+}
+
 // BindThread records that threadTS belongs to the conversation convKey:
 // subsequent Chat calls on that thread read and write the convKey's history
 // (ThreadBinder, implemented for the dispatcher's thread seeding).
@@ -210,6 +377,10 @@ var _ ContextualChatter = (*ChatAdapter)(nil)
 // compile-time check that ChatAdapter satisfies the optional thread-binding
 // interface (BindThread — the dispatcher's thread seeding).
 var _ ThreadBinder = (*ChatAdapter)(nil)
+
+// compile-time check that ChatAdapter satisfies the optional tool-use
+// interface (Tool — the dispatcher's /llama tool path).
+var _ ToolChatter = (*ChatAdapter)(nil)
 
 // sendMessages POSTs the message list to the proxy's /v1/messages endpoint
 // and returns the concatenated text of the response.
@@ -268,6 +439,57 @@ func (a *ChatAdapter) sendMessages(ctx context.Context, messages []anthropicMess
 		return "", errors.New("model returned an empty reply")
 	}
 	return text, nil
+}
+
+// sendMessagesWithTools POSTs the message list with tool definitions to the
+// proxy's /v1/messages endpoint and returns the full response (including
+// stop_reason and tool_use blocks).
+func (a *ChatAdapter) sendMessagesWithTools(ctx context.Context, messages []anthropicMessage, tools []ToolDefinition) (*anthropicResponse, error) {
+	body, err := json.Marshal(anthropicRequest{
+		Model:    chatModelName,
+		MaxToken: chatMaxTokens,
+		Messages: messages,
+		Tools:    tools,
+		Stream:   false,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode chat request: %w", err)
+	}
+
+	url := a.baseURL + "/v1/messages"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build chat request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if a.proxyToken != "" {
+		req.Header.Set("Authorization", "Bearer "+a.proxyToken)
+	}
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("chat request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read chat response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("chat request failed: %s: %s", resp.Status, extractAnthropicError(raw))
+	}
+
+	var parsed anthropicResponse
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil, fmt.Errorf("decode chat response: %w", err)
+	}
+	if parsed.Error != nil {
+		return nil, fmt.Errorf("model error: %s", parsed.Error.Message)
+	}
+
+	return &parsed, nil
 }
 
 // extractAnthropicError pulls the message out of an Anthropic-shaped error
