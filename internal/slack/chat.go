@@ -185,7 +185,7 @@ func (a *ChatAdapter) Chat(ctx context.Context, threadTS, prompt string) (string
 // confined to the working directory, command tools with timeout). The loop is
 // bounded to 8 iterations to prevent runaway tool calls.
 func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(string)) (string, error) {
-	const maxIterations = 8
+	const maxIterations = 16
 
 	// Create the tool executor. Working directory is the current directory.
 	workDir, err := os.Getwd()
