@@ -6,6 +6,23 @@ versioning follows [SemVer](https://semver.org/).
 
 ## v1.14.2
 
+### Added
+- **`/llama tool` — tool-use agent loop for Slack CHAT mode.** A new
+  subcommand runs a bounded agent loop: the model receives tool
+  definitions, executes `tool_use` blocks, and loops until a final text
+  response. Tool harness (`internal/slack/tooluse.go`) provides
+  `read_file`, `write_file`, `list_dir` and `run_command`. Security: file
+  operations are confined to the working directory, commands run with a
+  5-minute timeout and a 64 KB output cap, an allowlist gates commands,
+  and every tool call is written to the audit log.
+- **`-statusline` flag.** Generates `~/.config/llama-runner/statusline.sh`
+  and prints the `settings.json` snippet so the Claude Code status line
+  shows the active model. The script fetches the active model from the
+  proxy's `/internal/model` endpoint and falls back to the launch-time
+  `display_name` when the proxy is unreachable. The proxy endpoint now
+  also reports per-slot context and `parallel` for the active model.
+  Rejected with `-server`, auto mode and `-update`.
+
 ### Fixed
 - **Slack bot audit no longer writes over the Claude Code TUI.** Audit lines
   and WARNING lines went to the process stderr, which in interactive mode
@@ -21,6 +38,12 @@ versioning follows [SemVer](https://semver.org/).
   follow-up message in that thread continues the dialogue; `/llama clear`
   resets it. Adapters without context fall back to the stateless one-shot
   Ask.
+- **`/llama tool` loop limit raised to 16 iterations** (from 8), and on
+  exhaustion the loop no longer fails with an error: it appends a final
+  message instructing the model to stop calling tools and briefly report
+  what was done and what remains, then returns that text.
+- **`tool_result` is sent as a map** rather than a raw string, with a test
+  covering the on-wire content.
 
 ## v1.14.1
 
