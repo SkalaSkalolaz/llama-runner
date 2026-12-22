@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,6 +77,41 @@ func TestChatAdapterAsk(t *testing.T) {
 	}
 	if gotAuth != "" {
 		t.Errorf("no token must mean no Authorization header, got %q", gotAuth)
+	}
+}
+
+func TestChatAdapterTool_ToolResultContentOnWire(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "main.go"), []byte(`var version = "1.14.2"`), 0o644)
+	t.Chdir(dir) // Tool берёт workDir из os.Getwd()
+
+	var bodies [][]byte
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, b)
+		n++
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			w.Write([]byte(`{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu1","name":"read_file","input":{"path":"main.go"}}]}`))
+			return
+		}
+		w.Write([]byte(`{"stop_reason":"end_turn","content":[{"type":"text","text":"1.14.2"}]}`))
+	}))
+	defer srv.Close()
+
+	a := NewChatAdapter(srv.URL, "", nil)
+	if _, err := a.Tool(context.Background(), "версия?", nil); err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		Messages []struct {
+			Content []map[string]any `json:"content"`
+		} `json:"messages"`
+	}
+	json.Unmarshal(bodies[1], &req)
+	if got := req.Messages[2].Content[0]["content"]; got != `var version = "1.14.2"` {
+		t.Errorf("tool_result.content = %v, want the file body", got)
 	}
 }
 

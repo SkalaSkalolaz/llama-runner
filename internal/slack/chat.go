@@ -224,10 +224,9 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 			}
 			return text, nil
 		}
-
 		// Model wants to use tools: execute them and build the next message.
 		// First, add the assistant's response (with tool_use blocks) to history.
-		var assistantBlocks []contentBlock
+		var assistantBlocks []contentBlock // вернуть: cb имеет тип contentBlock
 		for _, block := range resp.Content {
 			cb := contentBlock{Type: block.Type}
 			if block.Type == "text" {
@@ -246,7 +245,7 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 		})
 
 		// Execute each tool_use and collect results.
-		var toolResults []contentBlock
+		var toolResults []map[string]any // изменить: ToolResultBlock возвращает map
 		for _, block := range resp.Content {
 			if block.Type != "tool_use" {
 				continue
@@ -256,13 +255,9 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 				Name:  block.Name,
 				Input: block.Input,
 			}
-
-			// Log the action.
 			if actionLog != nil {
 				actionLog(formatToolAction(tu))
 			}
-
-			// Execute the tool: file tools use fileExec, command tools use cmdExec.
 			var content string
 			var err error
 			switch tu.Name {
@@ -273,7 +268,6 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 			default:
 				err = fmt.Errorf("unknown tool: %s", tu.Name)
 			}
-
 			tr := ToolResult{
 				Type:      "tool_result",
 				ToolUseID: tu.ID,
@@ -283,13 +277,7 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 			if err != nil {
 				tr.Content = err.Error()
 			}
-
-			toolResults = append(toolResults, contentBlock{
-				Type:      "tool_result",
-				ToolUseID: tu.ID,
-				Text:      tr.Content,
-				IsError:   tr.IsError,
-			})
+			toolResults = append(toolResults, ToolResultBlock(tr))
 		}
 
 		// Add the tool results as a user message.
@@ -298,7 +286,6 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 			Content: toolResults,
 		})
 	}
-
 	return "", fmt.Errorf("tool loop exceeded %d iterations", maxIterations)
 }
 
