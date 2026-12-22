@@ -34,6 +34,11 @@ ASSUME_YES=0
 # scripts/update-embedded-hashes.py on every release; do not edit by hand.
 # Format: VERSION<TAB>OS<TAB>ARCH<TAB>SHA256
 EMBEDDED_HASHES='
+v1.14.2	windows	amd64	3ad18f8598b8ea2fdf9554e72eece59680586ef70830ab39a544e18e353a751c
+v1.14.2	linux	arm64	6e5e85f8c331ad81f2d39601c70fdbc48d7e5560997c453ae2a3e6de9dc1e6e1
+v1.14.2	linux	amd64	c2cb62ca2cf76b85f0e858afba1b751fd0881ed8bfd882b77838a3d6c927c594
+v1.14.2	darwin	arm64	64647a162c8e8e9eab049e39fea258f7251be005261e4bdc45a9c5f90ec0344d
+v1.14.2	darwin	amd64	fabda0b6e95636af61e80e568d220e62293c2bda17b057a3985f74067393acdc
 v1.14.1	windows	amd64	85e4ba4a0e4bccaa97daafc2922b1619bec99559041f2bf38a162f3e6833039f
 v1.14.1	linux	arm64	54707389f77ad1b13133aa51c331f75bab9c9175837820c6f40ad19da22a1653
 v1.14.1	linux	amd64	9b7de955ac82507d218e0bcfd20ecfb7a85bec04aef86abf7cfea0cf687ff309
