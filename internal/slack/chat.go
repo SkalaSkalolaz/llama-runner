@@ -286,7 +286,16 @@ func (a *ChatAdapter) Tool(ctx context.Context, prompt string, actionLog func(st
 			Content: toolResults,
 		})
 	}
-	return "", fmt.Errorf("tool loop exceeded %d iterations", maxIterations)
+	messages = append(messages, anthropicMessage{
+		Role: "user",
+		Content: "Tool budget exhausted. Do not call any more tools. " +
+			"Briefly report what was done and what remains.",
+	})
+	text, err := a.sendMessages(ctx, messages) // tools не передаются
+	if err != nil {
+		return "", fmt.Errorf("tool loop exceeded %d iterations; final report failed: %w", maxIterations, err)
+	}
+	return text, nil
 }
 
 // formatToolAction renders a human-readable description of a tool invocation
