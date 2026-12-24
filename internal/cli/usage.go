@@ -25,17 +25,7 @@ func PrintUsageForLocale(w io.Writer) {
 // networking tip. It is selected by PrintUsageForLocale when the console
 // locale is Russian.
 func PrintUsageRU(w io.Writer) {
-	fmt.Fprintf(w, `llama-runner — лаунчер для llama-server и Claude Code
-
-По умолчанию запускает локальный llama-server и, дождавшись его готовности,
-поднимает Claude Code с нужными переменными окружения (ANTHROPIC_BASE_URL и др.).
-Когда Claude Code завершается, llama-server автоматически останавливается.
-
-С флагом -server запускается ТОЛЬКО llama-server (прежнее поведение).
-С флагом -update обновляется llama.cpp (git pull + сборка + установка), затем выход.
-
-При использовании -webui-mcp-proxy дополнительно запускается
-SEARCH_ENABLED=true mcp-search-server --addr :8090.
+	fmt.Fprintf(w, `llama-runner — лаунчер для llama-server и кодинг-агента (OpenCode / Claude Code)
 
 Использование:
   llama-runner [флаги]
@@ -62,7 +52,7 @@ SEARCH_ENABLED=true mcp-search-server --addr :8090.
   -port string
         порт сервера (по умолчанию "8080")
   -alias string
-        алиас модели (--alias для llama-server и ANTHROPIC_DEFAULT_*_MODEL).
+        алиас модели (--alias для llama-server; имя модели в списке агента).
         По умолчанию: при -model на CLI — выводится из имени GGUF-файла
         (gpt-oss-20b-Q5_K_M.gguf → gpt-oss-20b-Q5_K_M); иначе — из конфиг-файла
         или профиля; если не задан нигде — "local"
@@ -96,10 +86,14 @@ SEARCH_ENABLED=true mcp-search-server --addr :8090.
   -spec-draft-n-max string макс. число черновых токенов
   -spec-draft-ngl string   слоёв драфтера на GPU
 
-Claude Code:
-  -server              только llama-server, без Claude Code
-  -claude-bin string   путь к claude (по умолчанию "claude")
-  -claude-dir string   рабочая директория claude
+Агент (по умолчанию OpenCode; -claude переключает на Claude Code):
+  -agent string        агент: opencode (по умолчанию) или claude
+  -claude             синоним -agent claude
+  -agent-bin string    путь к бинарю агента (по умолчанию "opencode" или "claude")
+  -agent-dir string    рабочая директория агента
+  -claude-bin string   устаревший алиас -agent-bin
+  -claude-dir string   устаревший алиас -agent-dir
+  -server              только llama-server, без агента
   -ready-timeout dur   таймаут готовности /health (по умолчанию 180s)
   -log-file string     файл логов llama-server (по умолчанию "~/.cache/llama-runner/llama-server.log")
   -quiet-server        уводить логи llama-server в файл (по умолчанию true)
@@ -121,7 +115,7 @@ Claude Code:
                        (блоки image конвертируются в image_url)
   -statusline          сгенерировать ~/.config/llama-runner/statusline.sh
                        и напечатать snippet для ~/.claude/settings.json
-                       (по умолчанию false; несовместим с -server, auto, -update)
+                       (только с -agent claude; несовместим с -server, auto, -update)
   -proxy-addr string   адрес локального прокси (по умолчанию 127.0.0.1:8082)
   -proxy-token string  токен для проверки входящих запросов прокси (пусто — без проверки)
   -proxy-allow-remote  разрешить не-loopback -proxy-addr без предупреждения
@@ -158,8 +152,9 @@ Slack (бот Socket Mode: уведомления и удалённое упра
   -p string            профиль из конфиг-файла (profiles: {имя: {...}});
                        профиль с "mode": "auto" включает автоматический режим
   -doctor              показать разрешённые пути и версию, не запуская процессы
-  -task string         задача для планировщика: построить план и исполнить его
-                       (профиль с "mode": "auto"); -plan-only — только план
+  -task string         задача для планировщика: текст, путь к файлу с заданием
+  					   или "-" (чтение из stdin); профиль с "mode": "auto"
+  -task-file string    явное чтение задачи из файла (то же, что -task <путь>)
   -plan-only           построить план и выйти, без исполнения
   -repo-map            добавить карту проекта в промпт планировщика (auto-режим)
   -preflight           проверить verify-команды и артефакты плана до исполнения
@@ -181,23 +176,32 @@ Slack (бот Socket Mode: уведомления и удалённое упра
         значение для -DCMAKE_CUDA_ARCHITECTURES (по умолчанию "61")
 
 Примеры:
-  # Сервер + Claude Code
+   # Сервер + OpenCode (агент по умолчанию)
   llama-runner
-
+    
+  # Сервер + Claude Code
+  llama-runner -claude
+    
   # Только сервер
   llama-runner -server -port 9090
-
-  # MCP-поиск + Claude Code
+    
+  # MCP-поиск + агент
   llama-runner -webui-mcp-proxy
 
   # Автоматический режим: профиль-планировщик с "mode": "auto"
   llama-runner -p auto
 
+  # Задача из файла: план + исполнение
+  llama-runner -p auto -task docs/tasks/spec.md
+
   # План без исполнения: JSON в stdout, диагностика в stderr
-  llama-runner -p auto -task "отрефакторить пакет config" -plan-only
+  llama-runner -p auto -task docs/tasks/spec.md -plan-only
 
   # Карта проекта и preflight в сухом прогоне: только план, без исполнения
-  llama-runner -p auto -repo-map -preflight -plan-only -task "отрефакторить пакет config"
+  llama-runner -p auto -repo-map -preflight -plan-only -task docs/tasks/spec.md
+
+  # Задача из stdin
+  cat docs/tasks/spec.md | llama-runner -p auto -task -
 
   # Скачать модель с HuggingFace и запустить с ней
   llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf
@@ -224,16 +228,7 @@ Slack (бот Socket Mode: уведомления и удалённое упра
 // examples and a networking tip. It is the default help language and is used
 // whenever the console locale is not Russian.
 func PrintUsageEN(w io.Writer) {
-	fmt.Fprintf(w, `llama-runner — launcher for llama-server and Claude Code
-
-By default it starts a local llama-server and, after waiting for it to be ready,
-launches Claude Code with the required environment variables (ANTHROPIC_BASE_URL, etc.).
-When Claude Code finishes, llama-server stops automatically.
-
-With -server, ONLY llama-server starts (legacy behavior).
-With -update, llama.cpp is updated (git pull + build + install), then exits.
-
-With -webui-mcp-proxy, SEARCH_ENABLED=true mcp-search-server --addr :8090 is also started.
+	fmt.Fprintf(w, `llama-runner — launcher for llama-server and a coding agent (OpenCode / Claude Code)
 
 Usage:
   llama-runner [flags]
@@ -260,7 +255,7 @@ Main flags:
   -port string
         server port (default "8080")
   -alias string
-        model alias (--alias for llama-server and ANTHROPIC_DEFAULT_*_MODEL).
+        model alias (--alias for llama-server; the model name in the agent's list).
         Default: derived from the GGUF file name when -model is given on the
         command line (gpt-oss-20b-Q5_K_M.gguf -> gpt-oss-20b-Q5_K_M);
         otherwise the config file/profile alias, otherwise "local"
@@ -294,10 +289,14 @@ Speculative decoding:
   -spec-draft-n-max string max draft tokens
   -spec-draft-ngl string   draft layers on GPU
 
-Claude Code:
-  -server              only llama-server, no Claude Code
-  -claude-bin string   path to claude (default "claude")
-  -claude-dir string   working directory for claude
+Agent (OpenCode by default; -claude switches to Claude Code):
+  -agent string        agent: opencode (default) or claude
+  -claude             shorthand for -agent claude
+  -agent-bin string    path to the agent binary (default "opencode" or "claude")
+  -agent-dir string    working directory for the agent
+  -claude-bin string   deprecated alias for -agent-bin
+  -claude-dir string   deprecated alias for -agent-dir
+  -server              only llama-server, no agent
   -ready-timeout dur   readiness timeout for /health (default 180s)
   -log-file string     llama-server log file (default "~/.cache/llama-runner/llama-server.log")
   -quiet-server        redirect llama-server logs to file (default true)
@@ -319,7 +318,7 @@ Claude Code:
                        (image blocks are converted to image_url)
   -statusline          generate ~/.config/llama-runner/statusline.sh and
                        print the snippet for ~/.claude/settings.json
-                       (default false; incompatible with -server, auto, -update)
+  (-agent claude only; incompatible with -server, auto, -update)
   -proxy-addr string   local proxy address (default 127.0.0.1:8082)
   -proxy-token string  proxy auth token for incoming requests (empty = no check)
   -proxy-allow-remote  allow non-loopback -proxy-addr without warning
@@ -356,8 +355,9 @@ Config:
   -p string            profile from config file (profiles: {name: {...}});
                        a profile with "mode": "auto" enables automatic mode
   -doctor              show resolved paths and version without starting processes
-  -task string         task for the planner: build the plan and execute it
-                       (a profile declaring "mode": "auto"); -plan-only = plan only
+  -task string         planner task: literal text, a path to a task file,
+                       or "-" (read stdin); requires a profile declaring "mode": "auto"
+  -task-file string    read the task from a file explicitly (same as -task <path>)
   -plan-only           build the plan and exit, without executing it
   -repo-map            add a project map to the planner prompt (auto mode)
   -preflight           check the plan verify commands and artifacts before execution
@@ -379,20 +379,29 @@ llama.cpp update:
         value for -DCMAKE_CUDA_ARCHITECTURES (default "61")
 
 Examples:
-  # Server + Claude Code
+  # Server + OpenCode (the default agent)
   llama-runner
+
+  # Server + Claude Code
+  llama-runner -claude
 
   # Server only
   llama-runner -server -port 9090
 
-  # MCP search + Claude Code
-  llama-runner -webui-mcp-proxy
+  # MCP search + agent
+ llama-runner -webui-mcp-proxy
 
   # Automatic mode: a planner profile declaring "mode": "auto"
   llama-runner -p auto
 
+  # Task from a file: plan + execution
+  llama-runner -p auto -task docs/tasks/spec.md
+
   # Plan without execution: JSON on stdout, diagnostics on stderr
-  llama-runner -p auto -task "refactor the config package" -plan-only
+  llama-runner -p auto -task docs/tasks/spec.md -plan-only
+
+  # Task from stdin
+  cat docs/tasks/spec.md | llama-runner -p auto -task -
 
   # Download a model from Hugging Face and launch with it
   llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf

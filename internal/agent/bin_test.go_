@@ -1,0 +1,78 @@
+package agent
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+type fakeLook struct {
+	path string
+	err  error
+}
+
+func (f fakeLook) Command(name string, args ...string) *exec.Cmd { return exec.Command("true") }
+func (f fakeLook) LookPath(string) (string, error)               { return f.path, f.err }
+
+func writeBin(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The installer puts the binary in ~/.opencode/bin and only edits a shell rc:
+// the launching session has no PATH entry, and the launch must still work.
+func TestResolveBinary_FallsBackToInstallDir(t *testing.T) {
+	home := t.TempDir()
+	want := filepath.Join(home, ".opencode", "bin", "opencode")
+	writeBin(t, want)
+
+	got, err := ResolveBinary("opencode", home, fakeLook{err: errors.New("not in PATH")})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestResolveBinary_TildeAndAbsolute(t *testing.T) {
+	home := t.TempDir()
+	want := filepath.Join(home, "bin", "opencode")
+	writeBin(t, want)
+
+	for _, name := range []string{"~/bin/opencode", want} {
+		got, err := ResolveBinary(name, home, fakeLook{err: errors.New("no PATH")})
+		if err != nil || got != want {
+			t.Errorf("ResolveBinary(%q) = %q, %v; want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestResolveBinary_PATHWins(t *testing.T) {
+	home := t.TempDir()
+	got, err := ResolveBinary("opencode", home, fakeLook{path: "/usr/local/bin/opencode"})
+	if err != nil || got != "/usr/local/bin/opencode" {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestResolveBinary_MissingAndEmpty(t *testing.T) {
+	home := t.TempDir()
+	if _, err := ResolveBinary("opencode", home, fakeLook{err: errors.New("no")}); err == nil {
+		t.Error("missing binary must fail")
+	}
+	if _, err := ResolveBinary("", home, fakeLook{}); err == nil {
+		t.Error("empty name must fail")
+	}
+	// A directory is not an executable.
+	if _, err := ResolveBinary(filepath.Join(home, ".local"), home, fakeLook{}); err == nil {
+		t.Error("a directory must not resolve")
+	}
+}

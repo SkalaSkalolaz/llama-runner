@@ -9,7 +9,8 @@
 **Русский** · [English](README.md)
 
 Локальный лаунчер: запускает `llama-server` с GGUF-моделью и автоматически открывает
-**Claude Code**, привязанный к этому серверу. При закрытии Claude Code сервер останавливается.
+кодинг-агент — по умолчанию **OpenCode**, либо **Claude Code** через `-claude` —
+привязанный к этому серверу. При закрытии агента сервер останавливается.
 
 ## Установка
 
@@ -20,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/SkalaSkalolaz/llama-runner/master/i
 
 С параметрами:
 ```sh
-curl -fsSL .../install.sh | sh -s -- --version v1.11.5 --with-agents --with-default-model
+curl -fsSL .../install.sh | sh -s -- --version v1.15.0 --with-agents --with-default-model
 ```
 
 Installer помещает бинарь в `~/.local/bin/`, создаёт конфиг-директории,
@@ -37,13 +38,16 @@ https://github.com/SkalaSkalolaz/mcp-search-server
 git clone https://github.com/SkalaSkalolaz/llama-runner.git
 cd llama-runner
 go build -o llama-runner ./cmd/llama-runner
-./llama-runner                  # llama-server + Claude Code (по умолчанию)
+./llama-runner                  # llama-server + OpenCode (агент по умолчанию)
+./llama-runner -claude          # llama-server + Claude Code
 ./llama-runner -server          # только llama-server
 ./llama-runner -webui-mcp-proxy # + поисковый MCP-сервер
 ```
 
 ## Возможности
 
+- **Двойной агент:** по умолчанию OpenCode, `-claude` включает Claude Code — один
+  лаунчер, два фронтенда, тот же хот-свап и авто-оркестрация
 - **Автоматический режим:** профиль с `"mode": "auto"` — планировщик: разбивает задачу
   на шаги, выбирает модели из `profiles`, оркестратор исполняет с hot-swap
 - **Повторы шагов:** `-max-retries N` (0..5) повторяет провалившиеся шаги с контекстом ошибки
@@ -61,7 +65,7 @@ go build -o llama-runner ./cmd/llama-runner
   или когда проектор установлен для не-vision архитектуры
 - **Интеграция со Slack:** `-slack` — бот Socket Mode: уведомления о ходе выполнения
   и удалённое управление в auto-режиме, чат-интерфейс к локальной модели иначе
-- **Алиас модели:** `-alias` устанавливает `--alias` llama-server и запись `/model` Claude Code
+- **Алиас модели:** `-alias` устанавливает `--alias` llama-server и имя модели в списке агента
 - **Чат-шаблон:** `-chat-template "auto"` или явный путь
 - **Управление размышлениями:** `-reasoning` и `-reasoning-budget`
 - **Логи с ротацией:** ротация по размеру в `~/.cache/llama-runner/`
@@ -69,6 +73,60 @@ go build -o llama-runner ./cmd/llama-runner
 - **Per-model parallel:** задаётся per-profile, CLI `-model` сбрасывает в `"1"`
 - **`-doctor`:** диагностика без запуска процессов
 - **Корректная остановка:** Ctrl-C/SIGTERM с эскалацией SIGTERM → SIGKILL
+
+## Агенты (OpenCode и Claude Code)
+
+llama-runner поднимает кодинг-агент поверх llama-server. По умолчанию это
+**OpenCode**; ключ `-claude` (или `-agent claude`) включает Claude Code.
+
+| Флаг | По умолчанию | Описание |
+|------|--------------|----------|
+| `-agent` | `opencode` | Агент: `opencode` или `claude` |
+| `-claude` | | Синоним `-agent claude` |
+| `-agent-bin` | `opencode` / `claude` | Бинарь агента; ищется в `PATH`, затем в `~/.opencode/bin` и др. |
+| `-agent-dir` | текущий каталог | Рабочая директория агента |
+| `-agent-config-project` | `false` | Писать `opencode.json` в рабочий каталог агента |
+| `-agent-config-keep` | `false` | Не удалять сгенерированный конфиг при выходе |
+| `-claude-bin` / `-claude-dir` | | Устаревшие алиасы `-agent-bin` / `-agent-dir` |
+
+### Конфиг для OpenCode
+
+Руннер генерирует `opencode.json` в
+`~/.cache/llama-runner/opencode/<hash>/` и передаёт его через
+`OPENCODE_CONFIG_DIR` и `OPENCODE_CONFIG`. На каждый алиас из `profiles`
+создаётся модель `llama/<алиас>`; `limit.context` равен контексту на слот;
+`small_model` прибита к алиасу запуска, чтобы фоновый трафик не вызывал
+переключений. MCP-серверы (`search`, `switch_model`) регистрируются в конфиге.
+
+| Поле конфига | По умолчанию | Описание |
+|--------------|--------------|----------|
+| `opencodeSchema` | `provider` | Схема: `provider`+`npm` или `providers`+`package` |
+| `opencodeConfigName` | `opencode.json` | Имя файла конфига |
+| `opencodeInteractiveArgs` | `--standalone` | Шаблон argv для TUI |
+| `opencodeStepArgs` | `--standalone run --auto --archived --model {model} {prompt}` | Шаблон argv для шага |
+
+`{model}` и `{prompt}` подставляются целиком: промпт с пробелами не
+разбивается на несколько аргументов. `--standalone` обязателен: без него
+OpenCode подключается к фоновому сервису, который не видит сгенерированный
+конфиг.
+
+### Задача планировщика
+
+`-task` принимает литерал, путь к файлу с заданием или `-` (чтение из
+stdin); `-task-file` — явная форма. Для файла: лимит 1 MiB, бинарное и
+пустое содержимое отклоняется.
+
+### Почему `--tools` выключен для OpenCode
+
+OpenCode передаёт свои инструменты в теле запроса и исполняет их сам;
+встроенные инструменты llama-server перехватили бы эти вызовы. Для
+OpenCode флаг не передаётся, если не задан явно. Для Claude Code поведение
+прежнее.
+
+### Статус-лайн
+
+`-statusline` работает только с `-agent claude`: он генерирует сниппет для
+`~/.claude/settings.json`, у OpenCode аналога нет.
 
 ## Флаги
 
@@ -90,11 +148,12 @@ go build -o llama-runner ./cmd/llama-runner
 | `-chat-template` | `auto` | Шаблон чата (`auto` / путь / `""`) |
 | `-fa` / `-fit` / `-lv` | — | Flash attention / fit-режим / уровень логов |
 
-### Claude Code
+### Агент (OpenCode / Claude Code)
 | Флаг | По умолчанию | Описание |
 |------|--------------|----------|
 | `-server` | | Только llama-server |
-| `-claude-dir` | текущая директория | Рабочая директория Claude |
+| `-agent-dir` | текущая директория | Рабочая директория агента |
+| `-claude-bin` / `-claude-dir` | | Устаревшие алиасы `-agent-bin` / `-agent-dir` |
 | `-ready-timeout` | `180s` | Таймаут `/health` |
 | `-log-file` | `~/.cache/llama-runner/llama-server.log` | Файл логов |
 | `-log-max-mb` / `-log-keep` | `50` / `5` | Ротация логов |
@@ -144,7 +203,7 @@ go build -o llama-runner ./cmd/llama-runner
 
 ## Гибридный режим
 
-Маршрутизирует запросы Claude Code между локальным llama-server и внешним
+Маршрутизирует запросы агента между локальным llama-server и внешним
 OpenAI-совместимым API:
 - Алиас локальной модели или `llama-server` → локальный llama-server (нативный Anthropic API, verbatim)
 - Всё остальное → внешний провайдер
@@ -199,6 +258,14 @@ OpenAI-совместимым API:
 }
 ```
 
+Поля конфига, связанные с агентом:
+
+- `agent` — вид агента: `"opencode"` (по умолчанию) или `"claude"`
+- `agentBin`, `agentDir` — бинарь агента и рабочая директория
+- `opencodeSchema`, `opencodeConfigName`, `opencodeInteractiveArgs`,
+  `opencodeStepArgs`, `agentConfigProject`, `agentConfigKeep` — доставка
+  OpenCode и шаблоны argv (см. "Агенты")
+
 ### Профили
 
 | Профиль | Алиас | Модель | Контекст | Parallel | Назначение |
@@ -208,6 +275,9 @@ OpenAI-совместимым API:
 | `a3b` | `qwen3.8-a3b` | Qwen3.8-35B-A3B | 262144 | 1 | Сложные задачи |
 
 ### Меню `/model`
+
+> Меню ниже относится к пути Claude Code. В OpenCode модели берутся из
+> сгенерированного конфига и видны как `llama/<алиас>`.
 
 При наличии секции `profiles` меню динамическое:
 - **Opus** (Default): `switch-to:<стартовый-алиас>`
@@ -224,7 +294,9 @@ OpenAI-совместимым API:
 Профиль с `"mode": "auto"` становится планировщиком. Оркестратор исполняет
 план с hot-swap между моделями.
 
-**Headless:** `llama-runner -p auto -task "отрефакторить config"`
+**Headless:** `llama-runner -p auto -task docs/tasks/spec.md`
+
+**Stdin:** `cat docs/tasks/spec.md | llama-runner -p auto -task -`
 
 **Dry-run:** `llama-runner -p auto -task "..." -plan-only > plan.json`
 
@@ -363,8 +435,11 @@ Gemma 3, Gemma 3n, Gemma 4.
 ## Примеры
 
 ```bash
+# Сервер + OpenCode в вашем проекте (агент по умолчанию)
+./llama-runner -alias qwen2.5-0.5b -agent-dir ~/my-project
+
 # Сервер + Claude Code
-./llama-runner -alias qwen2.5-0.5b -claude-dir ~/my-project
+./llama-runner -claude -alias qwen2.5-0.5b -claude-dir ~/my-project
 
 # Гибридный режим с токеном прокси
 ./llama-runner -openai https://api.orcarouter.ai/v1 \
@@ -373,7 +448,7 @@ Gemma 3, Gemma 3n, Gemma 4.
 
 # Auto-режим со всеми страховками
 ./llama-runner -p auto -max-retries 2 -repo-map -preflight \
-  -task "отрефакторить пакет config"
+  -task docs/tasks/spec.md
 
 # Скачать модель и запустить
 ./llama-runner -download ~/GGUF/https://huggingface.co/org/repo/resolve/main/model.gguf
@@ -387,7 +462,12 @@ Gemma 3, Gemma 3n, Gemma 4.
 
 ## Переменные окружения
 
-Передаются Claude Code:
+**OpenCode (по умолчанию):** конфигурация передаётся сгенерированным
+`opencode.json` (в `~/.cache/llama-runner/opencode/<hash>/`) через
+`OPENCODE_CONFIG_DIR` и `OPENCODE_CONFIG`; переменные окружения для самого
+провайдера не используются.
+
+**Claude Code (`-claude`):**
 - `ANTHROPIC_BASE_URL` — адрес сервера/прокси
 - `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY` — токен прокси или `local-llama`
 - `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL` — меню `/model`
@@ -396,7 +476,7 @@ Gemma 3, Gemma 3n, Gemma 4.
 - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` — контекст на слот
 
 Алиас разрешается один раз за запуск (`cli.ResolveAlias`), поэтому `--alias`
-llama-server, карточка WebUI и запись `/model` Claude Code всегда совпадают.
+llama-server, карточка WebUI и имя модели в списке агента всегда совпадают.
 
 ## Структура репозитория
 

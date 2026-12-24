@@ -45,13 +45,17 @@ func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 		"-m", paths.Model,
 		"--host", cfg.Host,
 		"--port", cfg.Port,
-		"--tools", cfg.Tools,
+	}
+	if cfg.Tools != "" {
+		args = append(args, "--tools", cfg.Tools)
+	}
+	args = append(args,
 		"-c", cfg.CtxSize,
 		"-b", cfg.BatchSize,
 		"-ub", cfg.UbatchSize,
 		"-fa", cfg.FlashAttn,
 		"--parallel", cfg.Parallel,
-	}
+	)
 	if cfg.Jinja {
 		args = append(args, "--jinja")
 	}
@@ -99,7 +103,6 @@ func BuildServerArgs(cfg *config.Config, paths ServerPaths) []string {
 	if cfg.MmprojURL != "" {
 		args = append(args, "--mmproj-url", cfg.MmprojURL)
 	}
-
 	if cfg.SpecType != "" {
 		args = append(args, "--spec-type", cfg.SpecType)
 	}
@@ -131,7 +134,9 @@ func BuildRouterArgs(cfg *config.Config, presetPath string) []string {
 	args := []string{
 		"--host", cfg.Host,
 		"--port", cfg.Port,
-		"--tools", cfg.Tools,
+	}
+	if cfg.Tools != "" {
+		args = append(args, "--tools", cfg.Tools)
 	}
 	if cfg.Jinja {
 		args = append(args, "--jinja")
@@ -142,14 +147,12 @@ func BuildRouterArgs(cfg *config.Config, presetPath string) []string {
 	if cfg.LogVerbosity != "" {
 		args = append(args, "-lv", cfg.LogVerbosity)
 	}
-
 	// Model source: preset or directory.
 	if presetPath != "" {
 		args = append(args, "--models-preset", presetPath)
 	} else if cfg.ModelsDir != "" {
 		args = append(args, "--models-dir", cfg.ModelsDir)
 	}
-
 	// Router tuning.
 	if cfg.ModelsMax != "" {
 		args = append(args, "--models-max", cfg.ModelsMax)
@@ -165,7 +168,6 @@ func BuildRouterArgs(cfg *config.Config, presetPath string) []string {
 	if cfg.SleepIdle != "" {
 		args = append(args, "--sleep-idle-seconds", cfg.SleepIdle)
 	}
-
 	return args
 }
 

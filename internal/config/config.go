@@ -95,6 +95,30 @@ type Config struct {
 	McpAddr      string
 	McpConfigOut string
 	McpStrict    bool
+
+	// Agent selects the coding frontend: "opencode" (default) or "claude".
+	// ClaudeBin/ClaudeDir keep their historical names but describe ANY agent:
+	// the binary and the working directory of the selected frontend.
+	Agent          string
+	AgentBinSet    bool   // bin given explicitly (file or CLI) — beats the kind default
+	OpenCodeSchema string // "provider" (default) | "providers" — opencode.json layout
+
+	// OpenCodeConfigName is the config file name inside the delivery directory.
+	// Desktop and CLI builds disagree on it; keep it configurable.
+	OpenCodeConfigName string
+	// OpenCodeStepArgs / OpenCodeInteractiveArgs are argv templates. {model} and
+	// {prompt} are substituted as WHOLE arguments, so a prompt containing spaces
+	// stays a single argv element.
+	OpenCodeStepArgs        string
+	OpenCodeInteractiveArgs string
+	// AgentConfigProject delivers the config into the agent working directory
+	// instead of the cache dir. Opt-in; never overwrites an existing file.
+	AgentConfigProject bool
+	// AgentConfigKeep skips cleanup so the generated config can be inspected.
+	AgentConfigKeep bool
+	// TaskFile is the explicit -task-file path; Task holds the resolved text.
+	TaskFile string
+
 	// Statusline (-statusline) generates ~/.config/llama-runner/statusline.sh
 	// and prints the settings.json snippet for the Claude Code status line.
 	// The snippet is printed, never written to ~/.claude automatically.

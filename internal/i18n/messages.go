@@ -89,6 +89,22 @@ const (
 	MsgFlagCudaArch        = "flag_cuda_arch"
 	MsgFlagServer          = "flag_server"
 	MsgFlagClaudeBin       = "flag_claude_bin"
+	MsgFlagAgent           = "flag_agent"
+	MsgFlagClaude          = "flag_claude"
+	MsgFlagAgentBin        = "flag_agent_bin"
+	MsgFlagAgentDir        = "flag_agent_dir"
+	MsgFlagTaskFile        = "flag_task_file"
+	MsgErrAgentBad         = "err_agent_bad"
+	MsgErrAgentConflict    = "err_agent_conflict"
+	MsgErrStatuslineAgent  = "err_statusline_agent"
+	MsgErrTaskFileRead     = "err_task_file_read"
+	MsgErrTaskFileBig      = "err_task_file_big"
+	MsgErrTaskFileEmpty    = "err_task_file_empty"
+	MsgTaskFromFile        = "task_from_file"
+	MsgLblAgent            = "lbl_agent"
+	MsgAgentRunLine        = "agent_run_line"
+	MsgAgentConfigLine     = "agent_config_line"
+	MsgWarnAgentConfig     = "warn_agent_config"
 	MsgFlagClaudeDir       = "flag_claude_dir"
 	MsgFlagAlias           = "flag_alias"
 	MsgFlagReadyTimeout    = "flag_ready_timeout"
@@ -418,6 +434,13 @@ const (
 	MsgSlackMissingArg       = "slack_missing_arg"
 	MsgSlackNoTask           = "slack_no_task"
 	MsgSlackAudit            = "slack_audit"
+
+	MsgAgentNotFound          = "agent_not_found"
+	MsgErrAgentBinEmpty       = "err_agent_bin_empty"
+	MsgFlagAgentConfigProject = "flag_agent_config_project"
+	MsgFlagAgentConfigKeep    = "flag_agent_config_keep"
+	MsgErrAgentConfigExists   = "err_agent_config_exists"
+	MsgErrAgentWorkDirUnknown = "err_agent_workdir_unknown"
 )
 
 // messages is the complete translation catalog: one entry per key with the
@@ -541,6 +564,22 @@ var messages = map[string]i18nMessage{
 	MsgFlagCacheK:          {"тип K-кэша", "K-cache type"},
 	MsgFlagCacheV:          {"тип V-кэша", "V-cache type"},
 	MsgFlagFit:             {"режим --fit", "--fit mode"},
+	MsgFlagAgent:           {"агент: opencode (по умолчанию) или claude", "agent: opencode (default) or claude"},
+	MsgFlagClaude:          {"синоним -agent claude", "shorthand for -agent claude"},
+	MsgFlagAgentBin:        {"путь к бинарю агента", "path to the agent binary"},
+	MsgFlagAgentDir:        {"рабочая директория агента", "agent working directory"},
+	MsgFlagTaskFile:        {"файл с текстом задачи для планировщика", "file with the planner task text"},
+	MsgErrAgentBad:         {"некорректный -agent %q: ожидается opencode или claude", "invalid -agent %q: expected opencode or claude"},
+	MsgErrAgentConflict:    {"-agent и -claude противоречат друг другу", "-agent and -claude contradict each other"},
+	MsgErrStatuslineAgent:  {"-statusline поддерживается только с -agent claude", "-statusline is supported only with -agent claude"},
+	MsgErrTaskFileRead:     {"не удалось прочитать файл задачи %q: %v", "failed to read task file %q: %v"},
+	MsgErrTaskFileBig:      {"файл задачи больше 1 MiB: %q", "task file exceeds 1 MiB: %q"},
+	MsgErrTaskFileEmpty:    {"файл задачи пуст: %q", "task file is empty: %q"},
+	MsgTaskFromFile:        {"задача из файла: %s (%d байт)", "task from file: %s (%d bytes)"},
+	MsgLblAgent:            {"агент:", "agent:"},
+	MsgAgentRunLine:        {"Агент: %s (cwd=%s)", "Agent: %s (cwd=%s)"},
+	MsgAgentConfigLine:     {"Конфиг агента: %s", "Agent config: %s"},
+	MsgWarnAgentConfig:     {"предупреждение: не удалось записать конфиг агента: %v", "warning: failed to write the agent config: %v"},
 	MsgFlagLv:              {"уровень логов (-lv)", "log verbosity (-lv)"},
 	MsgFlagReasoning:       {"режим размышлений: on|off|auto (пусто — значение llama-server по умолчанию)", "reasoning mode: on|off|auto (empty = llama-server default)"},
 	MsgFlagReasoningBudget: {"бюджет токенов на размышления: -1 (без лимита), 0 (отключить), N (положительное число)", "reasoning token budget: -1 (unlimited), 0 (disabled), N (positive number)"},
@@ -619,7 +658,7 @@ var messages = map[string]i18nMessage{
 	MsgServerExitErr:          {"сервер завершился с ошибкой: %v", "the server exited with an error: %v"},
 	MsgServerDone:             {"llama-server завершён.", "llama-server has finished."},
 	MsgWaitingReady:           {"Ожидание готовности сервера (%s), таймаут %v ...", "Waiting for the server to become ready (%s), timeout %v ..."},
-	MsgServerReady:            {"llama-server готов. Запуск Claude Code...", "llama-server is ready. Starting Claude Code..."},
+	MsgServerReady:            {"llama-server готов. Запуск агента...", "llama-server is ready. Starting the agent..."},
 	MsgWarnProxyExposure:      {"предупреждение: прокси слушает не-loopback адрес %s без аутентификации — любой в сети может использовать ваш платный ключ. Задайте -proxy-token (и тот же токен в Claude Code) или явный -proxy-allow-remote.", "warning: the proxy listens on the non-loopback address %s without authentication — anyone on the network can use your paid key. Set -proxy-token (and the same token in Claude Code) or an explicit -proxy-allow-remote."},
 	MsgStartingProxy:          {"Запуск прокси на %s (llama → %s, openai → %s)", "Starting the proxy on %s (llama → %s, openai → %s)"},
 	MsgStartingProxyLocal:     {"Запуск прокси на %s (все запросы → %s)", "Starting the proxy on %s (all requests → %s)"},
@@ -910,31 +949,37 @@ var messages = map[string]i18nMessage{
 		"предупреждение: Slack-бот не подключён: %v — входящие команды недоступны, уведомления продолжают отправляться; прогон продолжается без удалённого управления",
 		"warning: the Slack bot is not connected: %v — incoming commands are unavailable, notifications are still delivered; the run continues without remote control",
 	},
-	MsgSlackReconnecting:   {"переподключение к Slack через %v (попытка %d)...", "reconnecting to Slack in %v (attempt %d)..."},
-	MsgSlackUnauthorized:   {"команда отклонена: у вас нет прав управлять этим ботом", "command rejected: you are not allowed to control this bot"},
-	MsgSlackHelpAuto:       {"Команды: /llama status | pause | resume | abort | retry <шаг> | skip <шаг> | help", "Commands: /llama status | pause | resume | abort | retry <step> | skip <step> | help"},
-	MsgSlackHelpChat:       {"Команды: /llama ask <вопрос> | chat <сообщение> | tool <действие> | model [алиас] | clear | help. ask/chat помнят контекст диалога на пользователя; tool выполняет действия (чтение/запись файлов, команды); продолжайте сообщением в треде ответа; /llama clear сбрасывает контекст.", "Commands: /llama ask <question> | chat <message> | tool <action> | model [alias] | clear | help. ask/chat remember the per-user conversation context; tool executes actions (read/write files, commands); continue by replying in the answer's thread; /llama clear resets the context."},
-	MsgSlackWelcomeAuto:    {"🦙 llama-runner: авто-режим. Задача: %s. Шагов: %d. Отчёты о ходе выполнения — в этом канале.", "🦙 llama-runner: auto mode. Task: %s. Steps: %d. Progress reports arrive in this channel."},
-	MsgSlackWelcomeChat:    {"🦙 llama-runner: чат-режим. Модель: %s. Спросите что угодно: /llama ask <вопрос>", "🦙 llama-runner: chat mode. Model: %s. Ask anything: /llama ask <question>"},
-	MsgSlackRunStarted:     {"🚀 Запуск задачи: %s\nПлан: %d шагов", "🚀 Task started: %s\nPlan: %d steps"},
-	MsgSlackStepStarted:    {"▶️ Шаг %d/%d: %s (%s)", "▶️ Step %d/%d: %s (%s)"},
-	MsgSlackStepOK:         {"✅ Шаг %d/%d завершён: %s (%s, %v)", "✅ Step %d/%d completed: %s (%s, %v)"},
-	MsgSlackStepFailed:     {"❌ Шаг %d/%d провален: %s (%s)\nОшибка: %s", "❌ Step %d/%d failed: %s (%s)\nError: %s"},
-	MsgSlackRunCompleted:   {"🎉 Прогон завершён: %d/%d шагов успешно, длительность %v", "🎉 Run completed: %d/%d steps successful, duration %v"},
-	MsgSlackStatus:         {"📊 Статус: %s\nЗадача: %s\nШаги: %d/%d\nТекущий шаг: %s (%s)\nДлительность: %v", "📊 Status: %s\nTask: %s\nSteps: %d/%d\nCurrent step: %s (%s)\nDuration: %v"},
-	MsgSlackStatusNone:     {"📊 Активных прогонов нет", "📊 No active runs"},
-	MsgSlackPaused:         {"⏸️ Прогон приостановлен — следующая волна не стартует до /llama resume", "⏸️ Run paused — the next wave will not start until /llama resume"},
-	MsgSlackResumed:        {"▶️ Прогон возобновлён", "▶️ Run resumed"},
-	MsgSlackAborted:        {"🛑 Прогон прерван", "🛑 Run aborted"},
-	MsgSlackRetryQueued:    {"🔄 Шаг %s будет повторён в следующей волне", "🔄 Step %s will be retried in the next wave"},
-	MsgSlackSkipQueued:     {"⏭️ Шаг %s помечен пропущенным", "⏭️ Step %s marked as skipped"},
-	MsgSlackModelSwitched:  {"🔄 Модель переключена на %s", "🔄 Model switched to %s"},
-	MsgSlackThinking:       {"🤔 Думаю...", "🤔 Thinking..."},
-	MsgSlackAskError:       {"❌ Ошибка запроса к модели: %v", "❌ Model request error: %v"},
-	MsgSlackModelsList:     {"📋 Модели: %s\nАктивная: %s", "📋 Models: %s\nActive: %s"},
-	MsgSlackCleared:        {"🧹 Контекст диалога очищен", "🧹 Conversation context cleared"},
-	MsgSlackUnknownCommand: {"Неизвестная команда: %s\n%s", "Unknown command: %s\n%s"},
-	MsgSlackMissingArg:     {"Не хватает аргумента. %s", "Missing argument. %s"},
-	MsgSlackNoTask:         {"Нет активной задачи для управления", "No active task to control"},
-	MsgSlackAudit:          {"[slack] пользователь=%s команда=%q аргументы=%q время=%s", "[slack] user=%s command=%q args=%q time=%s"},
+	MsgSlackReconnecting:      {"переподключение к Slack через %v (попытка %d)...", "reconnecting to Slack in %v (attempt %d)..."},
+	MsgSlackUnauthorized:      {"команда отклонена: у вас нет прав управлять этим ботом", "command rejected: you are not allowed to control this bot"},
+	MsgSlackHelpAuto:          {"Команды: /llama status | pause | resume | abort | retry <шаг> | skip <шаг> | help", "Commands: /llama status | pause | resume | abort | retry <step> | skip <step> | help"},
+	MsgSlackHelpChat:          {"Команды: /llama ask <вопрос> | chat <сообщение> | tool <действие> | model [алиас] | clear | help. ask/chat помнят контекст диалога на пользователя; tool выполняет действия (чтение/запись файлов, команды); продолжайте сообщением в треде ответа; /llama clear сбрасывает контекст.", "Commands: /llama ask <question> | chat <message> | tool <action> | model [alias] | clear | help. ask/chat remember the per-user conversation context; tool executes actions (read/write files, commands); continue by replying in the answer's thread; /llama clear resets the context."},
+	MsgSlackWelcomeAuto:       {"🦙 llama-runner: авто-режим. Задача: %s. Шагов: %d. Отчёты о ходе выполнения — в этом канале.", "🦙 llama-runner: auto mode. Task: %s. Steps: %d. Progress reports arrive in this channel."},
+	MsgSlackWelcomeChat:       {"🦙 llama-runner: чат-режим. Модель: %s. Спросите что угодно: /llama ask <вопрос>", "🦙 llama-runner: chat mode. Model: %s. Ask anything: /llama ask <question>"},
+	MsgSlackRunStarted:        {"🚀 Запуск задачи: %s\nПлан: %d шагов", "🚀 Task started: %s\nPlan: %d steps"},
+	MsgSlackStepStarted:       {"▶️ Шаг %d/%d: %s (%s)", "▶️ Step %d/%d: %s (%s)"},
+	MsgSlackStepOK:            {"✅ Шаг %d/%d завершён: %s (%s, %v)", "✅ Step %d/%d completed: %s (%s, %v)"},
+	MsgSlackStepFailed:        {"❌ Шаг %d/%d провален: %s (%s)\nОшибка: %s", "❌ Step %d/%d failed: %s (%s)\nError: %s"},
+	MsgSlackRunCompleted:      {"🎉 Прогон завершён: %d/%d шагов успешно, длительность %v", "🎉 Run completed: %d/%d steps successful, duration %v"},
+	MsgSlackStatus:            {"📊 Статус: %s\nЗадача: %s\nШаги: %d/%d\nТекущий шаг: %s (%s)\nДлительность: %v", "📊 Status: %s\nTask: %s\nSteps: %d/%d\nCurrent step: %s (%s)\nDuration: %v"},
+	MsgSlackStatusNone:        {"📊 Активных прогонов нет", "📊 No active runs"},
+	MsgSlackPaused:            {"⏸️ Прогон приостановлен — следующая волна не стартует до /llama resume", "⏸️ Run paused — the next wave will not start until /llama resume"},
+	MsgSlackResumed:           {"▶️ Прогон возобновлён", "▶️ Run resumed"},
+	MsgSlackAborted:           {"🛑 Прогон прерван", "🛑 Run aborted"},
+	MsgSlackRetryQueued:       {"🔄 Шаг %s будет повторён в следующей волне", "🔄 Step %s will be retried in the next wave"},
+	MsgSlackSkipQueued:        {"⏭️ Шаг %s помечен пропущенным", "⏭️ Step %s marked as skipped"},
+	MsgSlackModelSwitched:     {"🔄 Модель переключена на %s", "🔄 Model switched to %s"},
+	MsgSlackThinking:          {"🤔 Думаю...", "🤔 Thinking..."},
+	MsgSlackAskError:          {"❌ Ошибка запроса к модели: %v", "❌ Model request error: %v"},
+	MsgSlackModelsList:        {"📋 Модели: %s\nАктивная: %s", "📋 Models: %s\nActive: %s"},
+	MsgSlackCleared:           {"🧹 Контекст диалога очищен", "🧹 Conversation context cleared"},
+	MsgSlackUnknownCommand:    {"Неизвестная команда: %s\n%s", "Unknown command: %s\n%s"},
+	MsgSlackMissingArg:        {"Не хватает аргумента. %s", "Missing argument. %s"},
+	MsgSlackNoTask:            {"Нет активной задачи для управления", "No active task to control"},
+	MsgSlackAudit:             {"[slack] пользователь=%s команда=%q аргументы=%q время=%s", "[slack] user=%s command=%q args=%q time=%s"},
+	MsgAgentNotFound:          {"агент %q не найден: нет в PATH и нет в %s. Укажите -agent-bin <путь> или добавьте каталог в PATH.", "agent %q not found: not in PATH and not in %s. Pass -agent-bin <path> or add the directory to PATH."},
+	MsgErrAgentBinEmpty:       {"не задан бинарь агента", "the agent binary is not set"},
+	MsgFlagAgentConfigProject: {"писать opencode.json в рабочий каталог агента", "write opencode.json into the agent working directory"},
+	MsgFlagAgentConfigKeep:    {"не удалять сгенерированный конфиг агента при выходе", "keep the generated agent config on exit"},
+	MsgErrAgentConfigExists:   {"%s уже содержит конфиг агента — не перезаписываю", "%s already contains an agent config — refusing to overwrite"},
+	MsgErrAgentWorkDirUnknown: {"рабочий каталог агента не определён", "the agent working directory is unknown"},
 }

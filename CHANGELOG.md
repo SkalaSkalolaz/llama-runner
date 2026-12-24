@@ -4,6 +4,64 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.15.0
+
+### Added
+- **OpenCode as the default coding agent.** New package `internal/agent` with two
+  implementations: `opencode` (default) and `claude`. The OpenCode adapter generates
+  an `opencode.json` under `~/.cache/llama-runner/opencode/<hash>/` with an
+  openai-compatible provider pointing at the launcher's proxy, one model per profile
+  alias (per-slot `limit.context`), the background model pinned to the launch alias,
+  MCP servers registered in the config, and permissions allowing headless edits.
+- **OpenAI frontend in the proxy.** `POST /v1/chat/completions` is now served alongside
+  the Anthropic `/v1/messages`: verbatim passthrough in local mode, OpenAI→OpenAI
+  forwarding in hybrid mode (no dialect conversion), router-mode model rewriting with
+  exactly one upstream request, and OpenAI-shaped error bodies.
+- **`-task` accepts a file path or `-` (stdin).** A value naming an existing regular file
+  is read as the task text (1 MiB cap, binary and empty input rejected); `-task-file`
+  is the explicit form. Literal text keeps working unchanged.
+- New flags: `-agent opencode|claude`, `-claude` (shorthand), `-agent-bin`, `-agent-dir`,
+  `-task-file`.
+- **OpenCode config delivery.** The generated `opencode.json` is passed through
+  `OPENCODE_CONFIG_DIR` and `OPENCODE_CONFIG` together; per-profile models are
+  exposed as `llama/<alias>` with per-slot `limit.context`, and `small_model`
+  is pinned to the launch alias so background traffic never triggers a swap.
+- **Agent binary resolution** (`agent.ResolveBinary`): `~`-expansion, absolute
+  paths, `PATH`, then well-known install directories (`~/.opencode/bin`,
+  `~/.local/bin`, `~/.bun/bin`, `~/.npm-global/bin`).
+- New flags: `-agent-config-project`, `-agent-config-keep`.
+- New config fields: `opencodeSchema`, `opencodeConfigName`,
+  `opencodeStepArgs`, `opencodeInteractiveArgs`, `agentConfigProject`,
+  `agentConfigKeep`.
+
+### Changed
+- **Server-side built-in tools are off for OpenCode.** `--tools` is omitted from the
+  llama-server command line unless explicitly requested: OpenCode sends its own tools
+  in the request body and executes them itself, while llama-server's built-in tools
+  intercept those calls and break the protocol. The Claude Code path keeps `tools: "all"`.
+- In the OpenAI frontend a bare catalog alias different from the active model is an
+  explicit switch request (selecting a model in the agent's list is a user action).
+  The Anthropic frontend keeps its anti-thrashing invariant: only `switch-to:` switches.
+- Headless agent steps run in their own process group so a step timeout also takes
+  down the children they spawned (`proc.SetProcessGroup`); the interactive TUI is
+  still signalled by PID to avoid SIGTTIN.
+- `-statusline` is rejected with `-agent opencode` (it generates a Claude Code
+  `settings.json` snippet and has no OpenCode equivalent).
+- Help text, README.md and README_RU.md are agent-neutral; the flag section is now
+  "Agent" instead of "Claude Code".
+- Default agent argv templates: interactive is `--standalone`; a headless step
+  is `--standalone run --auto --archived --model {model} {prompt}`. Both are
+  overridable via `opencodeInteractiveArgs` / `opencodeStepArgs`; `{model}` and
+  `{prompt}` are substituted as whole arguments.
+
+### Deprecated
+- `-claude-bin` / `-claude-dir` and the config fields `claudeBin` / `claudeDir` remain
+  as aliases for `-agent-bin` / `-agent-dir` (`agentBin` / `agentDir`).
+
+### Fixed
+- `-server`, `-plan-only`, `-update`, `-version` and `-h` no longer require the agent
+  binary to be present.
+
 ## v1.14.2
 
 ### Added

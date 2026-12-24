@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agent"
 	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/gguf"
@@ -105,18 +106,15 @@ func RunDoctor(cfg *config.Config, home string, cmdRunner runner.CommandRunner, 
 	templateRaw := cli.ResolveChatTemplate(cfg.ChatTemplate, cfg.Model, cfg.ChatTemplateFallback)
 	checkPath(i18n.MsgLblChatTemplate, templateRaw)
 
-	if !cfg.ServerOnly {
-		claudePath := config.ExpandHome(cfg.ClaudeBin, home)
-		if resolved, err := cmdRunner.LookPath(claudePath); err == nil && resolved != "" {
-			fmt.Fprint(stdout, i18n.TF(i18n.MsgDoctorOk, i18n.T(i18n.MsgLblClaude), resolved))
-		} else if filepath.IsAbs(claudePath) {
-			checkPath(i18n.MsgLblClaude, claudePath)
+	if !cfg.ServerOnly && !cfg.UpdateFlag && !cfg.PlanOnly {
+		label := i18n.T(i18n.MsgLblAgent) + " " + cfg.Agent
+		if resolved, err := agent.ResolveBinary(cfg.ClaudeBin, home, cmdRunner); err == nil {
+			fmt.Fprint(stdout, i18n.TF(i18n.MsgDoctorOk, label, resolved))
 		} else {
-			fmt.Fprint(stdout, i18n.TF(i18n.MsgDoctorClaudeNoPath, i18n.T(i18n.MsgLblClaude), claudePath))
+			fmt.Fprint(stdout, i18n.TF(i18n.MsgDoctorClaudeNoPath, label, cfg.ClaudeBin))
 			code = 1
 		}
 	}
-
 	keySrc := i18n.T(i18n.MsgNotSet)
 	if cfg.OpenAIKeyless {
 		// A deliberate choice, not a missing key: say so, so -doctor is not

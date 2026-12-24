@@ -1,6 +1,11 @@
 {
   "host": "127.0.0.1",
   "port": "8080",
+  "agent": "opencode",
+  "opencodeSchema": "provider",
+  "opencodeConfigName": "opencode.json",
+  "opencodeInteractiveArgs": "--standalone",
+  "opencodeStepArgs": "--standalone run --auto --archived --model {model} {prompt}",
   "jinja": true,
   "readyTimeout": "180s",
   "tools": "all",

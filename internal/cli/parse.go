@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agentkind"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 )
@@ -175,6 +176,14 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 
 	fs.BoolVar(&cfg.ServerOnly, "server", false, i18n.T(i18n.MsgFlagServer))
 	fs.StringVar(&cfg.ClaudeBin, "claude-bin", cfg.ClaudeBin, i18n.T(i18n.MsgFlagClaudeBin))
+	fs.StringVar(&cfg.Agent, "agent", cfg.Agent, i18n.T(i18n.MsgFlagAgent))
+	fs.StringVar(&cfg.ClaudeBin, "agent-bin", cfg.ClaudeBin, i18n.T(i18n.MsgFlagAgentBin))
+	fs.StringVar(&cfg.ClaudeDir, "agent-dir", cfg.ClaudeDir, i18n.T(i18n.MsgFlagAgentDir))
+	fs.BoolVar(&cfg.AgentConfigProject, "agent-config-project", cfg.AgentConfigProject, i18n.T(i18n.MsgFlagAgentConfigProject))
+	fs.BoolVar(&cfg.AgentConfigKeep, "agent-config-keep", cfg.AgentConfigKeep, i18n.T(i18n.MsgFlagAgentConfigKeep))
+	fs.StringVar(&cfg.TaskFile, "task-file", cfg.TaskFile, i18n.T(i18n.MsgFlagTaskFile))
+	var claudeShorthand bool
+	fs.BoolVar(&claudeShorthand, "claude", false, i18n.T(i18n.MsgFlagClaude))
 	fs.StringVar(&cfg.ClaudeDir, "claude-dir", cfg.ClaudeDir, i18n.T(i18n.MsgFlagClaudeDir))
 	fs.BoolVar(&cfg.StreamOutput, "stream-output", false, i18n.T(i18n.MsgFlagStreamOutput))
 	fs.BoolVar(&cfg.Resume, "resume", cfg.Resume, i18n.T(i18n.MsgFlagResume))
@@ -255,9 +264,18 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	}
 	var sawModel, sawDownload, sawCtx bool
 	given := make(map[string]bool)
+	var agentSet, claudeSet, toolsSet bool
 	fs.Visit(func(f *flag.Flag) {
 		given[f.Name] = true
 		switch f.Name {
+		case "agent":
+			agentSet = true
+		case "claude":
+			claudeSet = true
+		case "claude-bin", "agent-bin":
+			cfg.AgentBinSet = true
+		case "tools":
+			toolsSet = true
 		case "c":
 			// Only the fact that the flag was given matters: an explicit
 			// -c contradicts the context contract of an auto planner.
@@ -301,6 +319,28 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			cfg.OpenAIKeyFromCLI = true
 		}
 	})
+
+	// --- Agent kind: resolve BEFORE anything that depends on it ---
+	kind, kerr := agentkind.ParseKind(cfg.Agent)
+	if kerr != nil {
+		return nil, kerr
+	}
+	if claudeSet {
+		if agentSet && kind != agentkind.KindClaude {
+			return nil, i18n.Errorv(i18n.MsgErrAgentConflict)
+		}
+		kind = agentkind.KindClaude
+	}
+	cfg.Agent = string(kind)
+	if !cfg.AgentBinSet {
+		cfg.ClaudeBin = agentkind.DefaultBin(kind)
+	}
+	// OpenCode sends its own tools in the request and executes them itself;
+	// llama-server's built-in tools hijack that protocol. Off unless asked.
+	if kind == agentkind.KindOpenCode && !toolsSet && cfg.Tools == "all" {
+		cfg.Tools = ""
+	}
+
 	// Allowlist резолвится ПОСЛЕ fs.Visit: только теперь известно, был ли
 	// -slack-allowed-users задан явно. Явный CLI-список замещает файловый;
 	// пустое значение очищает его (пустой allowlist = разрешено всем,
@@ -308,20 +348,19 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	if cfg.SlackAllowedUsersFromCLI {
 		cfg.SlackAllowedUsers = splitUserList(cfg.SlackAllowedUsersRaw)
 	}
+
 	// -download together with -model: the fetch wins — run() replaces
 	// cfg.Model with the downloaded entry point before anything reads it.
-	// Record the collision so the -v path can warn about the ignored
-	// -model (the values alone cannot reveal it: cfg.Model has a default).
-	if sawDownload && sawModel {
+	// Record the collision so the -v path can warn about the ignored flag.
+	if sawModel && sawDownload {
 		cfg.DownloadOverridesModel = true
 	}
-	// CLI -model/-download выбирает ДРУГУЮ модель. Настройки, описывающие
-	// ПРЕЖНЮЮ модель из файла/профиля, не должны в неё протекать:
-	//   - parallel: слоты прежней модели (существующее правило);
-	//   - mmproj/mmprojUrl: чужой проектор роняет llama-server на загрузке
-	//     («завершился до готовности»);
-	//   - overrideKV: метаданные прежней модели (tokenizer.ggml.pre и др.)
-	//     молча ломают токенизацию новой; CLI-флага нет — сброс всегда;
+
+	// CLI -model/-download выбирает ДРУГУЮ модель, а конфиг/профиль описывает
+	// ПРЕЖНЮЮ. Её настройки не должны протекать:
+	//   - mmproj/mmprojUrl: чужой проектор роняет llama-server на загрузке;
+	//   - overrideKV: метаданные прежней модели молча ломают токенизацию
+	//     (CLI-флага нет, поэтому сбрасывается всегда);
 	//   - spec-*: драфтер спарен с прежней моделью;
 	//   - явный chatTemplate: шаблон прежней модели; "auto" разрешится
 	//     заново уже для выбранного GGUF.
@@ -354,6 +393,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			cfg.ChatTemplateSet = false
 		}
 	}
+
 	// --- auto mode: the planner profile is self-contained ---
 	//
 	// These flags break a contract the orchestrator relies on, so they are

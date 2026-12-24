@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agent"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 	"github.com/SkalaSkalolaz/llama-runner/internal/planner"
@@ -63,6 +64,9 @@ type Options struct {
 	Home string
 	// Runner spawns claude and verify shells; injected in tests.
 	Runner runner.CommandRunner
+	// Agent executes one step. Nil keeps the legacy Claude Code path, so
+	// existing callers and tests are unchanged.
+	Agent agent.Agent
 	// Task is the user's original task text, given to every step.
 	Task string
 	// BaseURL is the llama-server base URL loaded with the planner model.
@@ -142,6 +146,9 @@ func Run(ctx context.Context, plan planner.Plan, opts Options) (result Result) {
 	}
 	if opts.StepTimeout <= 0 {
 		opts.StepTimeout = DefaultStepTimeout
+	}
+	if opts.Agent == nil {
+		opts.Agent = agent.New(agent.KindClaude)
 	}
 	if opts.StreamOutput {
 		opts.stream = newStepStreamer(opts.Stdout)

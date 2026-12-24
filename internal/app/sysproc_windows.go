@@ -5,18 +5,19 @@ package app
 import (
 	"os/exec"
 	"syscall"
+
+	"github.com/SkalaSkalolaz/llama-runner/internal/proc"
 )
 
-// setProcAttr is a no-op on Windows: process groups (Setpgid) are a Unix
-// concept and do not exist here. Helper processes are not cascaded on
-// shutdown; the launcher terminates each child individually.
-func setProcAttr(cmd *exec.Cmd) {}
+// setProcAttr delegates to proc: process groups are a Unix concept, so the
+// Windows implementation there is a no-op.
+func setProcAttr(cmd *exec.Cmd) {
+	proc.SetProcessGroup(cmd)
+}
 
 // signalChild delivers sig to cmd directly. Windows has no process groups,
-// and os.Process.Signal on Windows implements only os.Kill (== syscall.SIGKILL)
-// as a hard TerminateProcess; SIGINT and SIGTERM are ignored by the runtime.
-// The launcher's escalation ladder still ends in SIGKILL, so shutdown
-// completes — just after the configured timeout rather than immediately.
+// and os.Process.Signal implements only os.Kill as TerminateProcess; SIGINT
+// and SIGTERM are ignored. The escalation ladder still ends in SIGKILL.
 func signalChild(cmd *exec.Cmd, sig syscall.Signal) {
 	if cmd == nil || cmd.Process == nil {
 		return

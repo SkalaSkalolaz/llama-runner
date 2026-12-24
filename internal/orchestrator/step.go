@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
+	"github.com/SkalaSkalolaz/llama-runner/internal/agent"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 	"github.com/SkalaSkalolaz/llama-runner/internal/planner"
@@ -52,13 +52,6 @@ func runStep(ctx context.Context, step planner.Step, opts Options, baseURL strin
 
 	stepCtx, cancel := context.WithTimeout(ctx, opts.StepTimeout)
 	defer cancel()
-
-	claudePath, err := lookClaude(opts)
-	if err != nil {
-		res.Err = err
-		res.kind = failSetup
-		return res
-	}
 	dir, err := stepWorkDir(opts)
 	if err != nil {
 		res.Err = err
@@ -71,9 +64,32 @@ func runStep(ctx context.Context, step planner.Step, opts Options, baseURL strin
 	if retry != "" {
 		prompt += "\n" + retry
 	}
-	cmd := opts.Runner.Command(claudePath, "-p", prompt, "--model", pc.Alias)
-	cmd.Env = cli.BuildClaudeEnv(pc, baseURL, os.Environ())
-	cmd.Dir = dir
+
+	l, lerr := opts.Agent.Step(agent.StepInput{
+		Cfg: pc, Home: opts.Home, BaseURL: baseURL, WorkDir: dir,
+		Prompt: prompt, Alias: pc.Alias, BaseEnv: os.Environ(),
+	})
+	if lerr != nil {
+		res.Err = lerr
+		res.kind = failSetup
+		return res
+	}
+	if l.Cleanup != nil {
+		defer l.Cleanup()
+	}
+
+	bin, binErr := agent.ResolveBinary(l.Bin, opts.Home, opts.Runner)
+	if binErr != nil {
+		res.Err = binErr
+		res.kind = failSetup
+		return res
+	}
+	cmd := opts.Runner.Command(bin, l.Args...)
+	cmd.Env = l.Env
+	cmd.Dir = l.Dir
+	if l.HeadlessGroup {
+		proc.SetProcessGroup(cmd)
+	}
 
 	var stdout, stderr cappedBuffer
 	if opts.stream != nil {
@@ -97,7 +113,11 @@ func runStep(ctx context.Context, step planner.Step, opts Options, baseURL strin
 		// Kill the step's claude; the tool subprocesses it spawned are
 		// Claude Code's own children and die when their parent does.
 		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
+			if l.HeadlessGroup {
+				proc.KillProcessGroup(cmd)
+			} else if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
 		}
 		<-tracked.Done
 		res.Err = i18n.Errorv(i18n.MsgErrExecStepTimeout, step.ID, opts.StepTimeout)
@@ -137,19 +157,6 @@ func stepConfig(opts Options, alias string) *config.Config {
 	cp.Profiles = nil
 	cp.ProfileDescriptions = nil
 	return &cp
-}
-
-// lookClaude resolves the claude executable the same way run() does.
-func lookClaude(opts Options) (string, error) {
-	claudePath := config.ExpandHome(opts.Cfg.ClaudeBin, opts.Home)
-	resolved, lookErr := opts.Runner.LookPath(claudePath)
-	if lookErr == nil {
-		return resolved, nil
-	}
-	if filepath.IsAbs(claudePath) {
-		return claudePath, nil
-	}
-	return "", i18n.Errorv(i18n.MsgClaudeNotFound, opts.Cfg.ClaudeBin, lookErr)
 }
 
 // stepWorkDir is where claude -p runs: -claude-dir when set, otherwise the

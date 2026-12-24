@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agent"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 	"github.com/SkalaSkalolaz/llama-runner/internal/orchestrator"
@@ -99,6 +100,7 @@ func runExecute(ctx context.Context, cfg *config.Config, home, baseURL string,
 		Stderr:       errW,
 		Hooks:        hooks,
 		Control:      ctrl,
+		Agent:        agent.New(mustKind(cfg.Agent)),
 	})
 	if res.Failed {
 		return 1
@@ -144,4 +146,12 @@ func printPlan(w io.Writer, plan planner.Plan) {
 			fmt.Fprintf(w, "%-10s%s\n", i18n.T(i18n.MsgPlanDepends), strings.Join(s.DependsOn, ", "))
 		}
 	}
+}
+
+func mustKind(s string) agent.Kind {
+	k, err := agent.ParseKind(s)
+	if err != nil {
+		return agent.KindOpenCode
+	}
+	return k
 }

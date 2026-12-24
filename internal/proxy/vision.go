@@ -67,6 +67,31 @@ func contentHasImages(content any) bool {
 	return false
 }
 
+func requestHasImagesOpenAI(req map[string]any) bool {
+	msgs, ok := req["messages"].([]any)
+	if !ok {
+		return false
+	}
+	for _, m := range msgs {
+		msg, ok := m.(map[string]any)
+		if !ok {
+			continue
+		}
+		blocks, ok := msg["content"].([]any)
+		if !ok {
+			continue
+		}
+		for _, b := range blocks {
+			if bm, ok := b.(map[string]any); ok {
+				if t, _ := bm["type"].(string); t == "image_url" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // modelHasVision reports whether the model instance behind alias is launched
 // with a multimodal projector — either a local file (Mmproj) or a URL the
 // server fetches at load time (MmprojURL). The profile catalog is keyed by
@@ -90,7 +115,7 @@ func (h *proxyHandler) modelHasVision(alias string) bool {
 // a no-op when the request has no images or the model can process them, so
 // callers can invoke it unconditionally on the local routes.
 func (h *proxyHandler) warnIfImagesWithoutVision(req map[string]any, alias string) {
-	if !requestHasImages(req) || h.modelHasVision(alias) {
+	if (!requestHasImages(req) && !requestHasImagesOpenAI(req)) || h.modelHasVision(alias) {
 		return
 	}
 	h.logf(i18n.TF(i18n.MsgProxyVisionNoProj, alias))

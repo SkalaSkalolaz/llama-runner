@@ -148,6 +148,7 @@ func (h *proxyHandler) local() *http.Client {
 // binding a real port.
 func newProxyMux(h *proxyHandler) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/chat/completions", h.handleChatCompletions)
 	mux.HandleFunc("/v1/messages", h.handleMessages)
 	mux.HandleFunc("/v1/models", h.handleModels)
 	mux.HandleFunc("/internal/switch", h.handleInternalSwitch)

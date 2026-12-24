@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agent"
 	"github.com/SkalaSkalolaz/llama-runner/internal/cli"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/doctor"
@@ -97,6 +98,9 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		return 1
 	}
 
+	if code := resolveTaskInput(cfg, home, os.Stdin, stdout, stderr); code != 0 {
+		return code
+	}
 	// --- -download one-shot pre-step ---
 	// Runs after the home directory is known and before the alias is
 	// resolved, so the downloaded file takes the place of a locally
@@ -618,8 +622,11 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			}
 		}
 	}
-	// --- MCP config for Claude Code ---
-	var mcpConfigFile string
+	// --- MCP servers to register with the agent ---
+	// Collected for BOTH frontends: Claude Code gets a config file written
+	// below, OpenCode gets the same entries inside its generated config.
+	var mcpEntries []proc.MCPServerEntry
+
 	if cfg.McpProxy {
 		mcpHost, mcpPort, splitErr := net.SplitHostPort(cfg.McpAddr)
 		if splitErr != nil {
@@ -634,24 +641,11 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		if mcpWaitErr := proc.WaitForServer(mcpHealthURL, 15*time.Second); mcpWaitErr != nil {
 			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpNotReady, mcpWaitErr))
 		} else {
-			requestedConfigPath := config.ExpandHome(cfg.McpConfigOut, home)
-			path, werr := proc.WriteMCPConfig(requestedConfigPath, mcpEndpointURL)
-			if werr != nil {
-				fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpConfigWrite, werr))
-			} else {
-				mcpConfigFile = path
-				if requestedConfigPath == "" {
-					defer os.Remove(mcpConfigFile)
-				}
-				if cfg.Verbose {
-					fmt.Fprint(stdout, i18n.TF(i18n.MsgMcpConfigLine, path, mcpEndpointURL))
-				}
-			}
+			mcpEntries = append(mcpEntries, proc.MCPServerEntry{Name: "search", URL: mcpEndpointURL})
 		}
 	}
 
 	// --- MCP switch_model server (router-mode only) ---
-	var switchMCPConfigFile string
 	if cfg.RouterMode && cfg.SwitchTool {
 		// Build catalog from profiles.
 		var catalog []string
@@ -679,40 +673,27 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 			}()
 
 			// Write MCP config with both search (if enabled) and switch servers.
-			entries := []proc.MCPServerEntry{}
-			if cfg.McpProxy {
-				mcpHost, mcpPort, _ := net.SplitHostPort(cfg.McpAddr)
-				mcpURL := "http://" + net.JoinHostPort(strings.Trim(mcpHost, "[]"), mcpPort)
-				entries = append(entries, proc.MCPServerEntry{
-					Name: "search",
-					URL:  mcpURL + "/mcp",
-				})
-			}
-			entries = append(entries, proc.MCPServerEntry{
-				Name: "switch",
-				URL:  switchURL,
-			})
-
-			requestedConfigPath := config.ExpandHome(cfg.McpConfigOut, home)
-			path, werr := proc.WriteMCPConfigMulti(requestedConfigPath, entries)
-			if werr != nil {
-				fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpConfigWrite, werr))
-			} else {
-				switchMCPConfigFile = path
-				if requestedConfigPath == "" {
-					defer os.Remove(switchMCPConfigFile)
-				}
-				if cfg.Verbose {
-					fmt.Fprint(stdout, i18n.TF(i18n.MsgMcpConfigLine, path, switchURL))
-				}
-			}
+			mcpEntries = append(mcpEntries, proc.MCPServerEntry{Name: "switch", URL: switchURL})
 		}
 	}
 
-	// Use the switch MCP config if available, otherwise fall back to the search config.
-	finalMCPConfig := mcpConfigFile
-	if switchMCPConfigFile != "" {
-		finalMCPConfig = switchMCPConfigFile
+	// --- MCP config file: only Claude Code reads one ---
+	var finalMCPConfig string
+	kind, _ := agent.ParseKind(cfg.Agent)
+	if kind == agent.KindClaude && len(mcpEntries) > 0 {
+		requestedConfigPath := config.ExpandHome(cfg.McpConfigOut, home)
+		path, werr := proc.WriteMCPConfigMulti(requestedConfigPath, mcpEntries)
+		if werr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnMcpConfigWrite, werr))
+		} else {
+			finalMCPConfig = path
+			if requestedConfigPath == "" {
+				defer os.Remove(path)
+			}
+			if cfg.Verbose {
+				fmt.Fprint(stdout, i18n.TF(i18n.MsgMcpConfigLine, path, mcpEntries[0].URL))
+			}
+		}
 	}
 
 	// --- Status line (-statusline) ---
@@ -722,27 +703,44 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	if cfg.Statusline {
 		setupStatusline(home, stdout, stderr)
 	}
+	// --- Launch the selected agent ---
+	ag := agent.New(kind)
+	workDir := cfg.ClaudeDir
+	if workDir != "" {
+		absDir, dirErr := filepath.Abs(config.ExpandHome(workDir, home))
+		if dirErr != nil {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrClaudeDirAbs, dirErr))
+			return 1
+		}
+		if info, statErr := os.Stat(absDir); statErr != nil || !info.IsDir() {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrClaudeDirUnavail, absDir, statErr))
+			return 1
+		}
+		workDir = absDir
+	} else if wd, wdErr := os.Getwd(); wdErr == nil {
+		workDir = wd
+	}
 
-	// --- Locate claude ---
-	claudePath := config.ExpandHome(cfg.ClaudeBin, home)
-	if resolved, lookErr := cmdRunner.LookPath(claudePath); lookErr == nil {
-		claudePath = resolved
-	} else if !filepath.IsAbs(claudePath) {
-		fmt.Fprint(stderr, i18n.TF(i18n.MsgClaudeNotFound, cfg.ClaudeBin, lookErr))
+	l, lerr := ag.Interactive(agent.InteractiveInput{
+		Cfg: cfg, Home: home, BaseURL: baseURL, WorkDir: workDir,
+		MCP: mcpEntries, MCPConfigPath: finalMCPConfig, BaseEnv: os.Environ(),
+	})
+	if lerr != nil {
+		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnAgentConfig, lerr))
+		return 1
+	}
+	if l.Cleanup != nil {
+		defer l.Cleanup()
+	}
+
+	agentPath, binErr := agent.ResolveBinary(l.Bin, home, cmdRunner)
+	if binErr != nil {
+		fmt.Fprintln(stderr, binErr)
 		return 1
 	}
 
-	// --- Env and args for claude ---
-	claudeEnv := cli.BuildClaudeEnv(cfg, baseURL, os.Environ())
-	claudeArgs := cli.BuildClaudeArgs(cfg, finalMCPConfig)
-
-	// --- stdio Claude Code: isolate TUI from redirected output ---
-	// Claude Code — interactive TUI, needs a TTY. If the parent writes to
-	// a pipe/file (e.g. `llama-runner -v 2>&1 | tee log`), claude will go into
-	// non-interactive --print and crash without a prompt. In this case we redirect
-	// stdio claude to /dev/tty, while keeping diagnostics in the parent's stdout/stderr.
 	var ccTTY *os.File
-	if shouldRedirectClaudeToTTY(stdout, stderr) {
+	if l.NeedsTTY && shouldRedirectClaudeToTTY(stdout, stderr) {
 		if tty := openTTY(); tty != nil {
 			ccTTY = tty
 			defer func() { _ = ccTTY.Close() }()
@@ -754,48 +752,29 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		}
 	}
 
-	cc := cmdRunner.Command(claudePath, claudeArgs...)
-	cc.Env = claudeEnv
-	if cfg.Verbose && len(claudeArgs) > 0 {
-		fmt.Fprint(stdout, i18n.TF(i18n.MsgClaudeArgsLine, claudeArgs))
-	}
+	cc := cmdRunner.Command(agentPath, l.Args...)
+	cc.Env = l.Env
+	cc.Dir = l.Dir
 	if ccTTY != nil {
-		cc.Stdin = ccTTY
-		cc.Stdout = ccTTY
-		cc.Stderr = ccTTY
+		cc.Stdin, cc.Stdout, cc.Stderr = ccTTY, ccTTY, ccTTY
 	} else {
-		cc.Stdin = os.Stdin
-		cc.Stdout = stdout
-		cc.Stderr = stderr
+		cc.Stdin, cc.Stdout, cc.Stderr = os.Stdin, stdout, stderr
 	}
-
-	// --- Claude working directory ---
-	if cfg.ClaudeDir != "" {
-		absDir, dirErr := filepath.Abs(config.ExpandHome(cfg.ClaudeDir, home))
-		if dirErr != nil {
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrClaudeDirAbs, dirErr))
-			return 1
-		}
-		if info, statErr := os.Stat(absDir); statErr != nil || !info.IsDir() {
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrClaudeDirUnavail, absDir, statErr))
-			return 1
-		}
-		cc.Dir = absDir
-	} else if wd, wdErr := os.Getwd(); wdErr == nil {
-		cc.Dir = wd
-	}
-
 	if cfg.Verbose {
-		PrintClaudeDiagnostics(stdout, cfg, claudePath, cc.Dir, baseURL, claudeEnv)
+		fmt.Fprint(stdout, i18n.TF(i18n.MsgAgentRunLine, agentPath, cc.Dir))
+		if l.ConfigPath != "" {
+			fmt.Fprint(stdout, i18n.TF(i18n.MsgAgentConfigLine, l.ConfigPath))
+		}
+		if kind == agent.KindClaude {
+			PrintClaudeDiagnostics(stdout, cfg, agentPath, cc.Dir, baseURL, l.Env)
+		}
 	}
-
 	if startErr := cc.Start(); startErr != nil {
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgErrClaudeStart, startErr))
 		return 1
 	}
 	shut.SetClaude(cc)
 	claudeProcess = proc.Track(cc)
-
 	ccErr := claudeProcess.Wait()
 	if ccErr != nil {
 		if exitErr, ok := ccErr.(*exec.ExitError); ok {
@@ -806,8 +785,6 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	} else {
 		fmt.Fprint(stdout, i18n.TF(i18n.MsgClaudeDone))
 	}
-
 	fmt.Fprint(stdout, i18n.TF(i18n.MsgDone))
 	return 0
-
 }

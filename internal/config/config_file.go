@@ -41,7 +41,9 @@ func DefaultConfig() *Config {
 		InstallPrefix:        "~/.local",
 		WithCuda:             true,
 		CudaArch:             "61",
-		ClaudeBin:            "claude",
+		Agent:                "opencode",
+		ClaudeBin:            "opencode",
+		OpenCodeSchema:       "provider",
 		ReadyTimeout:         180 * time.Second,
 		ChatTemplate:         "auto",
 		ChatTemplateFallback: "~/GGUF/qwen-fixed-chat-template.jinja",
@@ -64,7 +66,9 @@ func DefaultConfig() *Config {
 		// Slack: the default notification channel. Tokens have no default —
 		// they must come from flags or the environment (SLACK_BOT_TOKEN /
 		// SLACK_APP_TOKEN); see the Slack fields in Config.
-		SlackChannel: "#llama-runner",
+		SlackChannel:       "#llama-runner",
+		OpenCodeConfigName: "opencode.json",
+		OpenCodeStepArgs:   "run --auto --archived --model {model} {prompt}",
 	}
 }
 
@@ -140,24 +144,33 @@ type FileConfig struct {
 	CudaArch      *string `json:"cudaArch,omitempty"`
 
 	// Claude Code
-	ServerOnly           *bool   `json:"serverOnly,omitempty"`
-	ClaudeBin            *string `json:"claudeBin,omitempty"`
-	ClaudeDir            *string `json:"claudeDir,omitempty"`
-	Alias                *string `json:"alias,omitempty"`
-	Mode                 *string `json:"mode,omitempty"`
-	Description          *string `json:"description,omitempty"`
-	ReadyTimeout         *string `json:"readyTimeout,omitempty"` // duration string, e.g. "180s"
-	ChatTemplate         *string `json:"chatTemplate,omitempty"`
-	ChatTemplateFallback *string `json:"chatTemplateFallback,omitempty"`
-	LogFile              *string `json:"logFile,omitempty"`
-	LogMaxMB             *int    `json:"logMaxMB,omitempty"`
-	LogKeep              *int    `json:"logKeep,omitempty"`
-	MaxRetries           *int    `json:"maxRetries,omitempty"`
-	QuietServer          *bool   `json:"quietServer,omitempty"`
-	McpAddr              *string `json:"mcpAddr,omitempty"`
-	McpConfigOut         *string `json:"mcpConfig,omitempty"`
-	McpStrict            *bool   `json:"mcpStrict,omitempty"`
-	Statusline           *bool   `json:"statusline,omitempty"`
+	ServerOnly              *bool   `json:"serverOnly,omitempty"`
+	ClaudeBin               *string `json:"claudeBin,omitempty"`
+	Agent                   *string `json:"agent,omitempty"`
+	AgentBin                *string `json:"agentBin,omitempty"`
+	AgentDir                *string `json:"agentDir,omitempty"`
+	OpenCodeSchema          *string `json:"opencodeSchema,omitempty"`
+	OpenCodeConfigName      *string `json:"opencodeConfigName,omitempty"`
+	OpenCodeStepArgs        *string `json:"opencodeStepArgs,omitempty"`
+	OpenCodeInteractiveArgs *string `json:"opencodeInteractiveArgs,omitempty"`
+	AgentConfigProject      *bool   `json:"agentConfigProject,omitempty"`
+	AgentConfigKeep         *bool   `json:"agentConfigKeep,omitempty"`
+	ClaudeDir               *string `json:"claudeDir,omitempty"`
+	Alias                   *string `json:"alias,omitempty"`
+	Mode                    *string `json:"mode,omitempty"`
+	Description             *string `json:"description,omitempty"`
+	ReadyTimeout            *string `json:"readyTimeout,omitempty"` // duration string, e.g. "180s"
+	ChatTemplate            *string `json:"chatTemplate,omitempty"`
+	ChatTemplateFallback    *string `json:"chatTemplateFallback,omitempty"`
+	LogFile                 *string `json:"logFile,omitempty"`
+	LogMaxMB                *int    `json:"logMaxMB,omitempty"`
+	LogKeep                 *int    `json:"logKeep,omitempty"`
+	MaxRetries              *int    `json:"maxRetries,omitempty"`
+	QuietServer             *bool   `json:"quietServer,omitempty"`
+	McpAddr                 *string `json:"mcpAddr,omitempty"`
+	McpConfigOut            *string `json:"mcpConfig,omitempty"`
+	McpStrict               *bool   `json:"mcpStrict,omitempty"`
+	Statusline              *bool   `json:"statusline,omitempty"`
 
 	// Router mode
 	ModelsMax          *string `json:"modelsMax,omitempty"`
@@ -279,6 +292,27 @@ func ApplyFileConfig(cfg *Config, fc FileConfig) error {
 	setB(&cfg.ServerOnly, fc.ServerOnly)
 	set(&cfg.ClaudeBin, fc.ClaudeBin)
 	set(&cfg.ClaudeDir, fc.ClaudeDir)
+	set(&cfg.Agent, fc.Agent)
+	set(&cfg.OpenCodeSchema, fc.OpenCodeSchema)
+	set(&cfg.OpenCodeConfigName, fc.OpenCodeConfigName)
+	set(&cfg.OpenCodeStepArgs, fc.OpenCodeStepArgs)
+	set(&cfg.OpenCodeInteractiveArgs, fc.OpenCodeInteractiveArgs)
+	if fc.AgentConfigProject != nil {
+		cfg.AgentConfigProject = *fc.AgentConfigProject
+	}
+	if fc.AgentConfigKeep != nil {
+		cfg.AgentConfigKeep = *fc.AgentConfigKeep
+	}
+	// agentBin/agentDir — новые имена; claudeBin/claudeDir остаются алиасами.
+	if fc.AgentBin != nil {
+		cfg.ClaudeBin = *fc.AgentBin
+		cfg.AgentBinSet = true
+	} else if fc.ClaudeBin != nil {
+		cfg.AgentBinSet = true
+	}
+	if fc.AgentDir != nil {
+		cfg.ClaudeDir = *fc.AgentDir
+	}
 	set(&cfg.Alias, fc.Alias)
 	set(&cfg.Mode, fc.Mode)
 	set(&cfg.ChatTemplate, fc.ChatTemplate)

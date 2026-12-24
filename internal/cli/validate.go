@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SkalaSkalolaz/llama-runner/internal/agentkind"
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
 )
@@ -31,7 +32,9 @@ func ValidateConfig(cfg *config.Config) error {
 	if !config.ValidMode(cfg.Mode) {
 		return i18n.Errorv(i18n.MsgErrModeBad, cfg.Mode)
 	}
-
+	if _, err := agentkind.ParseKind(cfg.Agent); err != nil {
+		return err
+	}
 	// -task / -plan-only belong to the auto planner and to nothing else.
 	// -task alone builds AND executes the plan; -plan-only stops after
 	// printing it.
@@ -132,6 +135,9 @@ func ValidateConfig(cfg *config.Config) error {
 	if cfg.Statusline {
 		if cfg.ServerOnly || cfg.AutoMode() || cfg.UpdateFlag {
 			return i18n.Errorv(i18n.MsgErrStatuslineMode)
+		}
+		if cfg.Agent == string(agentkind.KindOpenCode) {
+			return i18n.Errorv(i18n.MsgErrStatuslineAgent)
 		}
 	}
 	// Slack: the bot needs both tokens to connect via Socket Mode. They may

@@ -1,6 +1,7 @@
 // Command llama-runner launches a local llama-server with a GGUF model and,
-// by default, hands control over to Claude Code configured to talk to that
-// server through ANTHROPIC_* environment variables. It can additionally run
+// by default, hands control over to a coding agent wired to that server:
+// OpenCode (via a generated opencode.json pointing at the local proxy) or,
+// with -claude, Claude Code (via ANTHROPIC_* environment variables). It can additionally run
 // an mcp-search-server (web search), a local proxy that routes between the
 // local llama-server and an external OpenAI-compatible provider, and offers
 // llama.cpp update (-update) and diagnostics (-doctor) modes.
@@ -25,7 +26,7 @@ import (
 // used for local development builds. It is passed down to the run loop and
 // the doctor report as data, so no library package has to depend on the
 // executable.
-var version = "1.14.2"
+var version = "1.15.0"
 
 // main is the process entry point. It delegates everything to app.Run (which
 // is fully testable with injected streams and runner) and turns the returned

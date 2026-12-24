@@ -5,13 +5,15 @@ package app
 import (
 	"os/exec"
 	"syscall"
+
+	"github.com/SkalaSkalolaz/llama-runner/internal/proc"
 )
 
 // setProcAttr puts the child in its own process group, so any helper
-// processes it spawns die with it. syscall.SysProcAttr.Setpgid exists only
-// on Unix; the Windows counterpart is a no-op (see sysproc_windows.go).
+// processes it spawns die with it. Shared with the orchestrator's headless
+// steps through proc.SetProcessGroup.
 func setProcAttr(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	proc.SetProcessGroup(cmd)
 }
 
 // signalChild delivers sig to cmd: to its process group when the child was
