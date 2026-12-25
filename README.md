@@ -133,6 +133,7 @@ for OpenCode unless explicitly configured. The Claude Code path is unchanged.
 | `-model` | `~/GGUF/Qwen3.8-35B-A3B-Q4_K_M.gguf` | GGUF path |
 | `-bin` | `~/.local/bin/llama-server` | llama-server path |
 | `-host` / `-port` | `127.0.0.1` / `8080` | Server address |
+| `-dir` | current dir | llama-server working directory |
 | `-alias` | derived from `-model` or config | Model alias |
 | `-c` / `-b` / `-ub` | `65536` / `2048` / `1024` | Context / batch / micro-batch |
 | `-parallel` | `1` | Parallel slots (per-profile) |

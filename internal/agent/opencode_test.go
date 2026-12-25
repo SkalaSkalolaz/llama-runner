@@ -254,7 +254,7 @@ func TestOpenCodeStep_ArgsFlagsAndEnv(t *testing.T) {
 	}
 	defer l.Cleanup()
 
-	want := []string{"run", "--auto", "--archived", "--model", "llama/coder", "fix the bug"}
+	want := []string{"--standalone", "run", "--auto", "--archived", "--model", "llama/coder", "fix the bug"}
 	if len(l.Args) != len(want) {
 		t.Fatalf("Args = %v, want %v", l.Args, want)
 	}

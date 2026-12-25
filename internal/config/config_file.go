@@ -66,9 +66,10 @@ func DefaultConfig() *Config {
 		// Slack: the default notification channel. Tokens have no default —
 		// they must come from flags or the environment (SLACK_BOT_TOKEN /
 		// SLACK_APP_TOKEN); see the Slack fields in Config.
-		SlackChannel:       "#llama-runner",
-		OpenCodeConfigName: "opencode.json",
-		OpenCodeStepArgs:   "run --auto --archived --model {model} {prompt}",
+		SlackChannel:            "#llama-runner",
+		OpenCodeConfigName:      "opencode.json",
+		OpenCodeInteractiveArgs: "--standalone",
+		OpenCodeStepArgs:        "--standalone run --auto --archived --model {model} {prompt}",
 	}
 }
 

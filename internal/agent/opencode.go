@@ -220,9 +220,9 @@ func (openCodeAgent) Step(in StepInput) (Launch, error) {
 	}
 	tmpl := in.Cfg.OpenCodeStepArgs
 	if strings.TrimSpace(tmpl) == "" {
-		// Same as DefaultConfig: a hand-built Config must not lose --auto,
-		// or a headless step hangs on a permission prompt until timeout.
-		tmpl = "run --auto --archived --model {model} {prompt}"
+		// Same as DefaultConfig: a hand-built Config must not lose --standalone
+		// or --auto, or a headless step hangs on a permission prompt until timeout.
+		tmpl = "--standalone run --auto --archived --model {model} {prompt}"
 	}
 	return Launch{
 		Bin:           binName(in.Cfg, KindOpenCode),
