@@ -51,6 +51,8 @@ func PrintUsageRU(w io.Writer) {
         адрес сервера (по умолчанию "127.0.0.1")
   -port string
         порт сервера (по умолчанию "8080")
+  -dir string
+        рабочая директория llama-server (по умолчанию — текущая)
   -alias string
         алиас модели (--alias для llama-server; имя модели в списке агента).
         По умолчанию: при -model на CLI — выводится из имени GGUF-файла
@@ -91,8 +93,12 @@ func PrintUsageRU(w io.Writer) {
   -claude             синоним -agent claude
   -agent-bin string    путь к бинарю агента (по умолчанию "opencode" или "claude")
   -agent-dir string    рабочая директория агента
-  -claude-bin string   устаревший алиас -agent-bin
-  -claude-dir string   устаревший алиас -agent-dir
+  -agent-config-project
+        писать сгенерированный opencode.json в рабочий каталог агента
+        (по умолчанию false)
+  -agent-config-keep
+        не удалять сгенерированный конфиг агента при выходе
+        (по умолчанию false)
   -server              только llama-server, без агента
   -ready-timeout dur   таймаут готовности /health (по умолчанию 180s)
   -log-file string     файл логов llama-server (по умолчанию "~/.cache/llama-runner/llama-server.log")
@@ -254,6 +260,8 @@ Main flags:
         server address (default "127.0.0.1")
   -port string
         server port (default "8080")
+  -dir string
+        working directory for llama-server (default: current)
   -alias string
         model alias (--alias for llama-server; the model name in the agent's list).
         Default: derived from the GGUF file name when -model is given on the
@@ -294,8 +302,11 @@ Agent (OpenCode by default; -claude switches to Claude Code):
   -claude             shorthand for -agent claude
   -agent-bin string    path to the agent binary (default "opencode" or "claude")
   -agent-dir string    working directory for the agent
-  -claude-bin string   deprecated alias for -agent-bin
-  -claude-dir string   deprecated alias for -agent-dir
+  -agent-config-project
+        write the generated opencode.json into the agent working directory
+        (default false)
+  -agent-config-keep
+        keep the generated agent config on exit (default false)
   -server              only llama-server, no agent
   -ready-timeout dur   readiness timeout for /health (default 180s)
   -log-file string     llama-server log file (default "~/.cache/llama-runner/llama-server.log")
