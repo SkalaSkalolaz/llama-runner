@@ -3,7 +3,9 @@ package preflight
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"testing"
@@ -99,5 +101,25 @@ func TestCheck_Deterministic(t *testing.T) {
 	b := Check(context.Background(), plan, t.TempDir(), r)
 	if !reflect.DeepEqual(a.Findings, b.Findings) {
 		t.Error("findings order is not deterministic")
+	}
+}
+
+// TestCheck_SyntaxCheckDoesNotExecute is the regression test for the
+// `sh -n -c` hazard: some shells (busybox ash, old dash) ignore -n when -c
+// is given and EXECUTE the script during the "syntax check". The verify
+// command below is valid and would create the marker file if it ran; after
+// Check the marker MUST NOT exist.
+func TestCheck_SyntaxCheckDoesNotExecute(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh -n is POSIX-only")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "proof-of-execution")
+	rep := Check(context.Background(), oneStep("touch "+marker, ""), dir, fakeRunner{})
+	if rep.Err() != nil {
+		t.Fatalf("valid verify must pass preflight, got: %v", rep.Err())
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Errorf("verify command was EXECUTED during the syntax check: %s exists", marker)
 	}
 }

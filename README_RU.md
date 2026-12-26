@@ -71,7 +71,8 @@ go build -o llama-runner ./cmd/llama-runner
 - **Логи с ротацией:** ротация по размеру в `~/.cache/llama-runner/`
 - **Конфиг-файл:** `~/.config/llama-runner/config.json` с профилями
 - **Per-model parallel:** задаётся per-profile, CLI `-model` сбрасывает в `"1"`
-- **`-doctor`:** диагностика без запуска процессов
+- **`-doctor`:** диагностика без запуска процессов (код выхода 0, если все проверки
+  пройдены; 1, если путь отсутствует или бинарь агента не найден; 2 при невалидном конфиге)
 - **Корректная остановка:** Ctrl-C/SIGTERM с эскалацией SIGTERM → SIGKILL
 
 ## Агенты (OpenCode и Claude Code)
@@ -152,7 +153,7 @@ OpenCode флаг не передаётся, если не задан явно. 
 ### Агент (OpenCode / Claude Code)
 | Флаг | По умолчанию | Описание |
 |------|--------------|----------|
-| `-server` | | Только llama-server |
+| `-server` | | Только llama-server (режим 1: без прокси, `/health` не ожидается, логи в stdout/stderr; `-log-file`/`-quiet-server`/`-ready-timeout` игнорируются; код выхода 0 при штатном сигнале) |
 | `-agent-dir` | текущая директория | Рабочая директория агента |
 | `-claude-bin` / `-claude-dir` | | Устаревшие алиасы `-agent-bin` / `-agent-dir` |
 | `-ready-timeout` | `180s` | Таймаут `/health` |
@@ -187,7 +188,7 @@ OpenCode флаг не передаётся, если не задан явно. 
 | `-update` | | Обновить llama.cpp и выйти |
 | `-restart` | `false` | Переключение моделей через полный перезапуск llama-server (по умолчанию — горячая замена) |
 | `-models-max` | `1` | Макс. моделей в памяти (LRU) |
-| `-models-memory-margin` | | Резерв памяти для моделей |
+| `-models-memory-margin` | | Резерв памяти для моделей (МБ) |
 | `-models-autoload` | `true` | Автозагрузка моделей при первом запросе |
 | `-models-dir` | | Директория INI-пресетов (вместо `--models-preset`) |
 | `-sleep-idle-seconds` | | Засыпание через N секунд простоя |
@@ -299,7 +300,7 @@ OpenAI-совместимым API:
 
 **Stdin:** `cat docs/tasks/spec.md | llama-runner -p auto -task -`
 
-**Dry-run:** `llama-runner -p auto -task "..." -plan-only > plan.json`
+**Dry-run:** `llama-runner -p auto -task "..." -plan-only > plan.json` — stdout содержит только чистый JSON плана (заголовок и вся диагностика — в stderr), поэтому `jq . plan.json` работает напрямую.
 
 **Интерактивный:** `llama-runner -p auto` (цикл задача → план → исполнение)
 
@@ -336,7 +337,20 @@ INI-пресета, без остановки процесса. Ключ `-resta
 **Ограничения:**
 - Первая загрузка модели занимает 5-10 секунд (autoload)
 - Все модели из пресета доступны, но в памяти только активная (+ LRU кэш)
-- Пер-модельные параметры (`-c`, `-ngl`, `-temp`) задаются в profiles, не в CLI
+- Пер-модельные параметры (`-c`, `-b`, `-ngl`, `-temp`, `-top-p`, `-fa`, `--cache-type-*`,
+  `--reasoning*`, `--spec-*`, `-mmproj*`, `-parallel`, …) задаются в секциях `profiles`
+  конфиг-файла, а не в CLI. В router-режиме CLI-флаг тюнинга игнорируется — llama-runner
+  печатает одно предупреждение с перечнем отброшенных имён, чтобы настройка не терялась
+  молча. Серверные переключатели (`--webui-mcp-proxy`, lazy mmap через `-lm-lazy`,
+  `--fit`, `--tools`, `--jinja`) передаются роутеру глобально.
+- `-models-dir` (каталог GGUF-файлов) — альтернатива генерируемому пресету; если задан,
+  имеет приоритет и пресет-файл не создаётся.
+
+**Проверка активной модели:** в router-режиме `/props` llama-server описывает
+*роутер* (конфигурацию уровня сервера, `model_alias = llama-server`), а не модель,
+на которую сейчас идёт маршрутизация. Источник истины об активной модели — эндпоинт
+прокси `GET /internal/model` (он возвращает `{"active": "<alias>", ...}`); statusline
+и MCP-инструмент `switch_model` читают активную модель оттуда.
 
 **MCP-инструмент `switch_model`:**
 ```bash
@@ -376,7 +390,8 @@ export SLACK_APP_TOKEN=xapp-...
 конфиг-файла (поле token в файле игнорируется с предупреждением). Allowlist
 (`-slack-allowed-users` / `slack.allowedUsers`) ограничивает все команды;
 пустой список разрешает всем с предупреждением при старте. Каждая команда
-аудитируется (пользователь, команда, аргументы, время) в stderr. Сообщения
+аудитируется (пользователь, команда, аргументы, время) в
+`~/.cache/llama-runner/slack.log`, а не в stderr процесса. Сообщения
 маскируются на всё, похожее на токен (`xoxb-`, `xapp-`, `sk-`).
 
 **Ограничения:** `-slack` несовместим с `-server` и `-plan-only` (отклоняется
@@ -437,10 +452,10 @@ Gemma 3, Gemma 3n, Gemma 4.
 
 ```bash
 # Сервер + OpenCode в вашем проекте (агент по умолчанию)
-./llama-runner -alias qwen2.5-0.5b -agent-dir ~/my-project
+./llama-runner -alias qwen3.8-a3b -agent-dir ~/my-project
 
 # Сервер + Claude Code
-./llama-runner -claude -alias qwen2.5-0.5b -claude-dir ~/my-project
+./llama-runner -claude -alias qwen3.8-a3b -claude-dir ~/my-project
 
 # Гибридный режим с токеном прокси
 ./llama-runner -openai https://api.orcarouter.ai/v1 \

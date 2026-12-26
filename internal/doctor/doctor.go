@@ -12,6 +12,7 @@ import (
 	"github.com/SkalaSkalolaz/llama-runner/internal/config"
 	"github.com/SkalaSkalolaz/llama-runner/internal/gguf"
 	"github.com/SkalaSkalolaz/llama-runner/internal/i18n"
+	"github.com/SkalaSkalolaz/llama-runner/internal/routerpreset"
 	"github.com/SkalaSkalolaz/llama-runner/internal/runner"
 )
 
@@ -175,12 +176,48 @@ func RunDoctor(cfg *config.Config, home string, cmdRunner runner.CommandRunner, 
 	// doctor read-only: the caller's cfg is left untouched.
 	aliasCfg := *cfg
 	aliasCfg.Alias = alias
-	serverArgs := cli.BuildServerArgs(&aliasCfg, cli.ServerPaths{
-		Model:    expandAbs(cfg.Model),
-		Mmproj:   expandAbs(cfg.Mmproj),
-		Draft:    expandAbs(cfg.SpecDraftModel),
-		Template: expandAbs(templateRaw),
-	})
+
+	// In router mode the real command is built by BuildRouterArgs — no -m, with
+	// --models-preset or --models-dir — not BuildServerArgs. Mirror run()'s
+	// choice so the report cannot diverge from reality (defect D10). The preset
+	// is generated to a temp file purely to show its path in the command; the
+	// file is removed right after, so doctor still spawns no child processes.
+	// Generation failure is non-fatal (exit code is about paths, not the
+	// preset): fall back to the single-model command line.
+	var serverArgs []string
+	if cfg.RouterMode && len(cfg.Profiles) > 0 {
+		presetPath := ""
+		if cfg.ModelsDir != "" {
+			// -models-dir takes precedence (as in run()): no preset is involved.
+			aliasCfg.ModelsDir = expandAbs(cfg.ModelsDir)
+		} else {
+			data, genErr := routerpreset.Generate(cfg.Profiles, cfg, home)
+			if genErr == nil {
+				if pf, wErr := os.CreateTemp("", "llama-runner-doctor-preset-*.ini"); wErr == nil {
+					if _, wwErr := pf.Write(data); wwErr == nil {
+						_ = pf.Close()
+						presetPath = pf.Name()
+					} else {
+						_ = pf.Close()
+						_ = os.Remove(pf.Name())
+					}
+				}
+			}
+		}
+		serverArgs = cli.BuildRouterArgs(&aliasCfg, presetPath)
+		if presetPath != "" {
+			// Show the path the real run would use, then clean up: doctor stays
+			// read-only and process-free.
+			defer os.Remove(presetPath)
+		}
+	} else {
+		serverArgs = cli.BuildServerArgs(&aliasCfg, cli.ServerPaths{
+			Model:    expandAbs(cfg.Model),
+			Mmproj:   expandAbs(cfg.Mmproj),
+			Draft:    expandAbs(cfg.SpecDraftModel),
+			Template: expandAbs(templateRaw),
+		})
+	}
 	fmt.Fprint(stdout, i18n.TF(i18n.MsgDoctorServerCmd, expandAbs(cfg.ServerBin), strings.Join(serverArgs, " ")))
 
 	return code

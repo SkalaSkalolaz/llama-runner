@@ -125,7 +125,12 @@ func runPlanOnly(ctx context.Context, cfg *config.Config, home, baseURL string,
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgErrPlanBuild, err))
 		return 1
 	}
-	fmt.Fprint(stdout, i18n.TF(i18n.MsgPlanHeader, len(plan.Steps)))
+	// The header is a human-readable diagnostic: it goes to stderr so that
+	// stdout carries ONLY the machine-readable plan JSON (json.MarshalIndent
+	// + newline). This keeps `-plan-only > plan.json | jq` working without a
+	// sed pre-pass. execute.go keeps its header on stdout — that path is the
+	// human-facing run, not the JSON artifact.
+	fmt.Fprint(stderr, i18n.TF(i18n.MsgPlanHeader, len(plan.Steps)))
 	fmt.Fprintln(stdout, string(data))
 	return 0
 }

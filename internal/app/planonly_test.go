@@ -59,33 +59,39 @@ func planUpstream(t *testing.T, content string) *httptest.Server {
 }
 
 func TestRunPlanOnly_PrintsJSONPlan(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
 	srv := planUpstream(t, `{"steps":[{"id":"1","role":"coder","goal":"g","alias":"coder"}]}`)
 	var out, errb bytes.Buffer
 	if code := runPlanOnly(context.Background(), planOnlyCfg(), t.TempDir(), srv.URL, scriptCmdRunner{script: "true"}, &out, &errb); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, errb.String())
 	}
 	body := out.String()
-	i := strings.Index(body, "{")
-	if i < 0 {
-		t.Fatalf("no JSON in output: %s", body)
+	// stdout is the machine-readable channel: it must start with the JSON
+	// object and carry nothing else, so `-plan-only > plan.json | jq` works.
+	if !strings.HasPrefix(body, "{") {
+		t.Fatalf("stdout must start with '{', got: %q", body)
+	}
+	if strings.Contains(body, "Plan") || strings.Contains(body, "План") {
+		t.Errorf("human-readable header leaked into stdout: %q", body)
 	}
 	var plan struct {
 		Steps []struct{ ID, Alias string } `json:"steps"`
 	}
-	if err := json.Unmarshal([]byte(body[i:]), &plan); err != nil {
+	if err := json.Unmarshal([]byte(body), &plan); err != nil {
 		t.Fatalf("stdout is not a clean plan JSON: %v\n%s", err, body)
 	}
 	if len(plan.Steps) != 1 || plan.Steps[0].Alias != "coder" {
 		t.Errorf("plan = %+v", plan)
 	}
-	// MsgPlanBuilding goes to stderr by design. It MUST be there
-	// (progress is diagnostics) and it MUST NOT be in stdout (stdout is
-	// the machine-readable channel for -plan-only > plan.json).
-	if !strings.Contains(errb.String(), "Planner") &&
-		!strings.Contains(errb.String(), "Планировщик") {
+	// MsgPlanBuilding and MsgPlanHeader are diagnostics: they MUST be on
+	// stderr and MUST NOT be in stdout.
+	if !strings.Contains(errb.String(), "Планировщик") {
 		t.Errorf("expected the building-progress line on stderr: %q", errb.String())
 	}
-	if strings.Contains(out.String(), "Planner") || strings.Contains(out.String(), "Планировщик") {
+	if !strings.Contains(errb.String(), "План (") {
+		t.Errorf("expected the plan header on stderr: %q", errb.String())
+	}
+	if strings.Contains(out.String(), "Планировщик") {
 		t.Errorf("progress leaked into stdout: %q", out.String())
 	}
 }

@@ -1,8 +1,9 @@
 // Package preflight checks a validated plan BEFORE any step executes:
-// verify-command syntax (sh -n — nothing is run), availability of the named
-// commands on PATH, artifact paths staying inside the working directory and
-// dangerous command patterns. Errors feed the planner's repair round
-// (planner.Options.ExtraCheck); warnings are only printed by the caller.
+// verify-command syntax (sh -n with the script on stdin — nothing is run),
+// availability of the named commands on PATH, artifact paths staying inside
+// the working directory and dangerous command patterns. Errors feed the
+// planner's repair round (planner.Options.ExtraCheck); warnings are only
+// printed by the caller.
 package preflight
 
 import (
@@ -128,12 +129,17 @@ func Check(ctx context.Context, plan planner.Plan, dir string, r runner.CommandR
 	return rep
 }
 
-// checkSyntax runs sh -n -c verify: the -n flag only parses, nothing is
-// executed. Returns nil when the syntax is valid.
+// checkSyntax runs sh -n with the verify script fed through stdin: -n only
+// parses, nothing is executed. The script goes via stdin rather than
+// `sh -n -c <script>` on purpose: some shells (busybox ash, old dash) ignore
+// -n when -c is given and EXECUTE the script during the "check", which would
+// turn a syntax check into an arbitrary-command run. Returns nil when the
+// syntax is valid.
 func checkSyntax(ctx context.Context, step planner.Step, dir string, r runner.CommandRunner) *Finding {
 	vctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := r.Command("sh", "-n", "-c", step.Verify)
+	cmd := r.Command("sh", "-n")
+	cmd.Stdin = strings.NewReader(step.Verify)
 	cmd.Dir = dir
 	var out cappedBuffer
 	cmd.Stdout = &out

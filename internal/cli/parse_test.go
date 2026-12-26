@@ -37,6 +37,59 @@ func TestParseFlags_OpenAIForcesRestartMode(t *testing.T) {
 	}
 }
 
+// TestParseFlags_RouterTuningWarning covers defect D9: in router mode the
+// per-model CLI tuning flags are ignored — the router builds each model's
+// parameters from the config file's profile sections, and profiles are merged
+// from the file config (not the CLI) — so a single warning listing the ignored
+// names is emitted instead of dropping them silently. The warning must NOT
+// appear outside router mode, and must not appear when no tuning flag is given.
+func TestParseFlags_RouterTuningWarning(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+
+	writeCfg := func(content string) (cfgPath, home string) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "config.json")
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p, dir
+	}
+
+	// Router mode (profiles present) + tuning flags → one warning listing them.
+	routerCfg, routerHome := writeCfg(`{"profiles": {"coder": {"alias": "coder"}}}`)
+	var buf bytes.Buffer
+	if _, err := ParseFlagsWithHome(
+		[]string{"-config", routerCfg, "-c", "4096", "-ngl", "99"}, &buf, routerHome); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "игнорируются в router-режиме") {
+		t.Errorf("router mode + tuning flags: expected warning, stderr=%q", buf.String())
+	}
+	if !strings.Contains(buf.String(), "-c") || !strings.Contains(buf.String(), "-ngl") {
+		t.Errorf("warning must list the ignored flag names (-c, -ngl), stderr=%q", buf.String())
+	}
+
+	// Router mode + no tuning flag → no warning.
+	buf.Reset()
+	if _, err := ParseFlagsWithHome([]string{"-config", routerCfg}, &buf, routerHome); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "игнорируются в router-режиме") {
+		t.Errorf("router mode without tuning flags must not warn, stderr=%q", buf.String())
+	}
+
+	// Single-model mode (no profiles → not router) + tuning flag → no warning.
+	singleCfg, singleHome := writeCfg(`{"model": "~/GGUF/m.gguf"}`)
+	buf.Reset()
+	if _, err := ParseFlagsWithHome(
+		[]string{"-config", singleCfg, "-c", "4096"}, &buf, singleHome); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "игнорируются в router-режиме") {
+		t.Errorf("single-model mode must not warn about router tuning, stderr=%q", buf.String())
+	}
+}
+
 func TestParseFlags_Defaults(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var buf bytes.Buffer

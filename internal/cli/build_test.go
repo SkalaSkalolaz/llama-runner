@@ -365,6 +365,32 @@ func TestBuildRouterArgs_AutoloadFlag(t *testing.T) {
 	}
 }
 
+func TestBuildRouterArgs_McpProxyAndLazyMmap(t *testing.T) {
+	// Defect D9: the router accepts --webui-mcp-proxy and the lazy-mmap
+	// switches globally (verified against `llama-server --help`: the router
+	// runs the same common arg parser), so BuildRouterArgs must emit them just
+	// like BuildServerArgs does.
+	joined := func(args []string) string { return strings.Join(args, " ") }
+
+	on := config.Config{Host: "127.0.0.1", Port: "8080", McpProxy: true, LazyMmap: true}
+	args := joined(BuildRouterArgs(&on, "/tmp/preset.ini"))
+	if !strings.Contains(args, "--webui-mcp-proxy") {
+		t.Errorf("McpProxy=true: --webui-mcp-proxy missing from %s", args)
+	}
+	if !strings.Contains(args, "-lm mmap --lazy-mode on") {
+		t.Errorf("LazyMmap=true: -lm mmap --lazy-mode on missing from %s", args)
+	}
+
+	off := config.Config{Host: "127.0.0.1", Port: "8080"}
+	args = joined(BuildRouterArgs(&off, "/tmp/preset.ini"))
+	if strings.Contains(args, "--webui-mcp-proxy") {
+		t.Errorf("McpProxy=false: --webui-mcp-proxy must not be present in %s", args)
+	}
+	if strings.Contains(args, "--lazy-mode") || strings.Contains(args, "-lm") {
+		t.Errorf("LazyMmap=false: lazy-mmap flags must not be present in %s", args)
+	}
+}
+
 func TestBuildServerArgs_MmprojUrl(t *testing.T) {
 	cfg := &config.Config{Host: "127.0.0.1", Port: "8080", Tools: "all",
 		CtxSize: "16384", BatchSize: "512", UbatchSize: "128",

@@ -39,3 +39,4 @@ credentials
 .gogitor/
 .gogitor.json
 logs/
+smoke-*.log

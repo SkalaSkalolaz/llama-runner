@@ -69,7 +69,8 @@ go build -o llama-runner ./cmd/llama-runner
 - **Logs with rotation:** size-based rotation in `~/.cache/llama-runner/`
 - **Config file:** `~/.config/llama-runner/config.json` with profiles
 - **Per-model parallel:** set per-profile, CLI `-model` resets to `"1"`
-- **`-doctor`:** diagnostics without spawning processes
+- **`-doctor`:** diagnostics without spawning processes (exit 0 when all checks
+  pass, 1 when a path is missing or the agent binary is not found, 2 on invalid config)
 - **Clean shutdown:** Ctrl-C/SIGTERM with SIGTERM → SIGKILL escalation
 
 ## Agents (OpenCode and Claude Code)
@@ -149,7 +150,7 @@ for OpenCode unless explicitly configured. The Claude Code path is unchanged.
 ### Agent (OpenCode / Claude Code)
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-server` | | llama-server only |
+| `-server` | | llama-server only (mode 1: no proxy, `/health` not awaited, logs to stdout/stderr; `-log-file`/`-quiet-server`/`-ready-timeout` ignored; exit 0 on graceful signal) |
 | `-agent-dir` | current dir | Agent working directory |
 | `-claude-bin` / `-claude-dir` | | Deprecated aliases for `-agent-bin` / `-agent-dir` |
 | `-ready-timeout` | `180s` | `/health` timeout |
@@ -184,7 +185,7 @@ for OpenCode unless explicitly configured. The Claude Code path is unchanged.
 | `-update` | | Update llama.cpp and exit |
 | `-restart` | `false` | Switch models by fully restarting llama-server (default: hot swap) |
 | `-models-max` | `1` | Max models in memory (LRU) |
-| `-models-memory-margin` | | Memory margin for models |
+| `-models-memory-margin` | | Memory margin for models (MiB) |
 | `-models-autoload` | `true` | Auto-load models on first request |
 | `-models-dir` | | Directory of INI presets (instead of `--models-preset`) |
 | `-sleep-idle-seconds` | | Sleep after N seconds idle |
@@ -296,7 +297,7 @@ the plan with hot-swapping between models.
 
 **Stdin:** `cat docs/tasks/spec.md | llama-runner -p auto -task -`
 
-**Dry-run:** `llama-runner -p auto -task "..." -plan-only > plan.json`
+**Dry-run:** `llama-runner -p auto -task "..." -plan-only > plan.json` — stdout is pure plan JSON (the header and all diagnostics go to stderr), so `jq . plan.json` works directly.
 
 **Interactive:** `llama-runner -p auto` (task → plan → execute loop)
 
@@ -333,7 +334,20 @@ where a model change fully restarts llama-server.
 **Limitations:**
 - First model load takes 5-10 seconds (autoload)
 - All models from the preset are available, but only the active one is in memory (+ LRU cache)
-- Per-model parameters (`-c`, `-ngl`, `-temp`) are set in profiles, not CLI
+- Per-model parameters (`-c`, `-b`, `-ngl`, `-temp`, `-top-p`, `-fa`, `--cache-type-*`,
+  `--reasoning*`, `--spec-*`, `-mmproj*`, `-parallel`, …) are set in the config file's
+  `profiles` sections, not on the CLI. In router mode a CLI tuning flag is ignored —
+  llama-runner prints a single warning listing the names it dropped, so the setting is
+  not lost silently. Server-level switches (`--webui-mcp-proxy`, lazy mmap via
+  `-lm-lazy`, `--fit`, `--tools`, `--jinja`) *are* forwarded to the router globally.
+- `-models-dir` (a directory of GGUF files) is an alternative to the generated preset;
+  when set it takes precedence and no preset file is created.
+
+**Checking the active model:** in router mode llama-server's `/props` describes the
+*router* (the server-level config, `model_alias = llama-server`), not the model
+currently being routed to. The source of truth for the active model is the proxy's
+`GET /internal/model` endpoint (it returns `{"active": "<alias>", ...}`); the
+statusline and the MCP `switch_model` tool read the active model from there.
 
 **MCP tool `switch_model`:**
 ```bash
@@ -373,7 +387,8 @@ export SLACK_APP_TOKEN=xapp-...
 config file (a token field in the file is ignored with a warning). The
 allowlist (`-slack-allowed-users` / `slack.allowedUsers`) gates every command;
 an empty list allows everyone with a startup warning. Every command is
-audit-logged (user, command, args, time) to stderr. Messages are masked for
+audit-logged (user, command, args, time) to `~/.cache/llama-runner/slack.log`,
+never the process stderr. Messages are masked for
 anything that looks like a token (`xoxb-`, `xapp-`, `sk-`).
 
 **Limitations:** `-slack` is incompatible with `-server` and `-plan-only`
@@ -432,10 +447,10 @@ vision capability.
 
 ```bash
 # Server + OpenCode in your project (default agent)
-./llama-runner -alias qwen2.5-0.5b -agent-dir ~/my-project
+./llama-runner -alias qwen3.8-a3b -agent-dir ~/my-project
 
 # Server + Claude Code
-./llama-runner -claude -alias qwen2.5-0.5b -claude-dir ~/my-project
+./llama-runner -claude -alias qwen3.8-a3b -claude-dir ~/my-project
 
 # Auto-mode with all insurance policies
 ./llama-runner -p auto -max-retries 2 -repo-map -preflight \

@@ -99,10 +99,17 @@ func PrintUsageRU(w io.Writer) {
   -agent-config-keep
         не удалять сгенерированный конфиг агента при выходе
         (по умолчанию false)
-  -server              только llama-server, без агента
-  -ready-timeout dur   таймаут готовности /health (по умолчанию 180s)
-  -log-file string     файл логов llama-server (по умолчанию "~/.cache/llama-runner/llama-server.log")
-  -quiet-server        уводить логи llama-server в файл (по умолчанию true)
+  -server              только llama-server, без агента (режим 1: прокси не
+                       стартует, /health не ожидается — -ready-timeout не
+                       действует; логи наследуют stdout/stderr — -log-file и
+                       -quiet-server игнорируются; при штатном сигнале
+                       SIGINT/SIGTERM код выхода 0)
+  -ready-timeout dur   таймаут готовности /health (по умолчанию 180s;
+                       с -server не действует)
+  -log-file string     файл логов llama-server (по умолчанию "~/.cache/llama-runner/llama-server.log";
+                       с -server игнорируется)
+  -quiet-server        уводить логи llama-server в файл (по умолчанию true;
+                       с -server игнорируется)
   -log-max-mb int      макс. размер лога llama-server в МБ перед ротацией
                        (по умолчанию 50; 0 — не ротировать)
   -log-keep int        сколько архивов лога хранить (по умолчанию 5; 0 — без архивов)
@@ -131,7 +138,7 @@ func PrintUsageRU(w io.Writer) {
                        (по умолчанию llama-server без -m, маршрутизация по
                        полю model, горячая замена через INI-пресет)
   -models-max string   макс. моделей в памяти (LRU eviction)
-  -models-memory-margin string  резерв памяти для загрузки моделей
+  -models-memory-margin string  резерв памяти для загрузки моделей в МБ
   -models-autoload     автозагрузка моделей при первом запросе (по умолчанию true)
   -models-dir string   директория INI-пресетов (вместо --models-preset)
   -sleep-idle-seconds string  засыпание через N секунд простоя
@@ -307,10 +314,17 @@ Agent (OpenCode by default; -claude switches to Claude Code):
         (default false)
   -agent-config-keep
         keep the generated agent config on exit (default false)
-  -server              only llama-server, no agent
-  -ready-timeout dur   readiness timeout for /health (default 180s)
-  -log-file string     llama-server log file (default "~/.cache/llama-runner/llama-server.log")
-  -quiet-server        redirect llama-server logs to file (default true)
+  -server              only llama-server, no agent (mode 1: no proxy is
+                       started, /health is not awaited — -ready-timeout has
+                       no effect; logs inherit stdout/stderr — -log-file and
+                       -quiet-server are ignored; exit code 0 on a graceful
+                       SIGINT/SIGTERM)
+  -ready-timeout dur   readiness timeout for /health (default 180s; no
+                       effect with -server)
+  -log-file string     llama-server log file (default "~/.cache/llama-runner/llama-server.log";
+                       ignored with -server)
+  -quiet-server        redirect llama-server logs to file (default true;
+                       ignored with -server)
   -log-max-mb int      max log size in MB before rotation
                        (default 50; 0 = no rotation)
   -log-keep int        how many log archives to keep (default 5; 0 = no archives)
@@ -339,7 +353,7 @@ Model switching (default: hot swap without restart):
                        (by default llama-server runs without -m, routes by
                        model field, hot swap via INI preset)
   -models-max string   max models in memory (LRU eviction)
-  -models-memory-margin string  memory margin for model loading
+  -models-memory-margin string  memory margin for model loading (MiB)
   -models-autoload     auto-load models on first request (default true)
   -models-dir string   directory of INI presets (instead of --models-preset)
   -sleep-idle-seconds string  sleep after N seconds idle

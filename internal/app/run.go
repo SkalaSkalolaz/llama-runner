@@ -73,6 +73,22 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		fmt.Fprintln(stdout, version)
 		return 0
 	}
+
+	// -plan-only: stdout — машинный канал, в нём должен быть ТОЛЬКО JSON
+	// плана (его печатает runPlanOnly). Всё, что Run печатает по ходу
+	// запуска (MsgAutoModeLine, MsgStartingServer, MsgServerLogFile,
+	// MsgWaitingReady, verbose-блок, прогресс -download, MsgTaskFromFile),
+	// — диагностика и обязана идти в stderr, иначе
+	// `-plan-only > plan.json | jq` падает на первой же строке.
+	//
+	// Настоящий stdout сохраняем в planOut и передаём его runPlanOnly;
+	// локальный stdout с этого момента означает "поток диагностики запуска".
+	// -doctor исключён: он сам печатает отчёт в stdout и плана не создаёт.
+	planOut := stdout
+	if cfg.PlanOnly && !cfg.DoctorFlag {
+		stdout = stderr
+	}
+
 	if cfg.ServerOnly && cfg.OpenAIBaseURL != "" {
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnOpenaiIgnored))
 	}
@@ -82,6 +98,7 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	if cfg.SlackTokenInFile {
 		fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnSlackTokenInFile))
 	}
+
 	// Включённый ФАЙЛОМ Slack не должен ломать режимы, где бота обслужить
 	// нечем (-server, -plan-only) и одноразовое обслуживание (-update):
 	// снимаем интеграцию с предупреждением. Явный CLI -slack сохраняет
@@ -101,6 +118,7 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	if code := resolveTaskInput(cfg, home, os.Stdin, stdout, stderr); code != 0 {
 		return code
 	}
+
 	// --- -download one-shot pre-step ---
 	// Runs after the home directory is known and before the alias is
 	// resolved, so the downloaded file takes the place of a locally
@@ -236,28 +254,45 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	var presetFile string // cleaned up on exit when router-mode
 
 	if cfg.RouterMode {
-		// Router mode: generate INI preset from profiles, write to temp file,
-		// build args without -m.
-		presetData, genErr := routerpreset.Generate(cfg.Profiles, cfg, home)
-		if genErr != nil {
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, genErr))
-			return 2
-		}
-		pf, writeErr := os.CreateTemp("", "llama-runner-preset-*.ini")
-		if writeErr != nil {
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, writeErr))
-			return 1
-		}
-		presetFile = pf.Name()
-		if _, wErr := pf.Write(presetData); wErr != nil {
+		// Router mode: build args without -m. The model source is either a
+		// generated INI preset (default) or a user-supplied --models-dir. When
+		// ModelsDir is set it takes precedence: validate it and skip preset
+		// generation entirely (no temp file is created), so BuildRouterArgs
+		// emits --models-dir instead of --models-preset.
+		if cfg.ModelsDir != "" {
+			absDir, aerr := filepath.Abs(config.ExpandHome(cfg.ModelsDir, home))
+			if aerr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgErrModelsDir, cfg.ModelsDir, aerr))
+				return 2
+			}
+			if info, serr := os.Stat(absDir); serr != nil || !info.IsDir() {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgErrModelsDir, absDir, serr))
+				return 2
+			}
+			cfg.ModelsDir = absDir
+		} else {
+			// Generate INI preset from profiles, write to temp file.
+			presetData, genErr := routerpreset.Generate(cfg.Profiles, cfg, home)
+			if genErr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, genErr))
+				return 2
+			}
+			pf, writeErr := os.CreateTemp("", "llama-runner-preset-*.ini")
+			if writeErr != nil {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, writeErr))
+				return 1
+			}
+			presetFile = pf.Name()
+			if _, wErr := pf.Write(presetData); wErr != nil {
+				_ = pf.Close()
+				_ = os.Remove(presetFile)
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, wErr))
+				return 1
+			}
 			_ = pf.Close()
-			_ = os.Remove(presetFile)
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgErrResolved, wErr))
-			return 1
+			_ = os.Chmod(presetFile, 0o600)
+			defer os.Remove(presetFile)
 		}
-		_ = pf.Close()
-		_ = os.Chmod(presetFile, 0o600)
-		defer os.Remove(presetFile)
 
 		// Resolve and verify the server binary (same as ResolvePaths does for
 		// single-model, but without checking cfg.Model — router mode has no -m).
@@ -405,18 +440,23 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	// =================================================================
 	if cfg.ServerOnly {
 		waitErr := serverProcess.Wait()
-		if waitErr != nil {
-			if exitErr, ok := waitErr.(*exec.ExitError); ok {
-				proc.StopMcp(mcpCmd)
-				return exitErr.ExitCode()
+		// A server killed by a signal WE sent (Ctrl-C / SIGTERM → HandleSignals
+		// → SIGINT to the server) is a graceful shutdown, not a failure: exit 0.
+		// Previously ExitCode() == -1 leaked through as os.Exit(-1) → 255, so a
+		// routine SIGTERM looked like a crash.
+		code := computeServerExitCode(waitErr, shut.wasSignaled())
+		if waitErr == nil {
+			fmt.Fprint(stdout, i18n.TF(i18n.MsgServerDone))
+		} else if code != 0 {
+			// A real failure: a non-zero exit code, or a signal death we did not
+			// cause. The non-ExitError case carries a descriptive error worth
+			// printing; an ExitError already reports its code.
+			if _, ok := waitErr.(*exec.ExitError); !ok {
+				fmt.Fprint(stderr, i18n.TF(i18n.MsgServerExitErr, waitErr))
 			}
-			fmt.Fprint(stderr, i18n.TF(i18n.MsgServerExitErr, waitErr))
-			proc.StopMcp(mcpCmd)
-			return 1
 		}
-		fmt.Fprint(stdout, i18n.TF(i18n.MsgServerDone))
 		proc.StopMcp(mcpCmd)
-		return 0
+		return code
 	}
 
 	// =================================================================
@@ -484,11 +524,12 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 		switch {
 		case cfg.PlanOnly:
 			// Headless dry-run: build the plan, print it, exit. Cleanup
-			// above stops the server.
+			// above stops the server. planOut — настоящий stdout (см.
+			// подмену выше): только JSON плана; вся диагностика запуска
+			// уже ушла в stderr.
 			ctx, cancel := context.WithTimeout(context.Background(), planTimeout)
 			defer cancel()
-			return runPlanOnly(ctx, cfg, home, ServerBaseURL(cfg), cmdRunner, stdout, stderr)
-
+			return runPlanOnly(ctx, cfg, home, ServerBaseURL(cfg), cmdRunner, planOut, stderr)
 		case cfg.Task != "":
 			// Headless execution: plan + execute, then stop. Ctrl-C
 			// cancels the running step AND (via HandleSignals, still
@@ -787,4 +828,40 @@ func Run(args []string, stdout, stderr io.Writer, cmdRunner runner.CommandRunner
 	}
 	fmt.Fprint(stdout, i18n.TF(i18n.MsgDone))
 	return 0
+}
+
+// computeServerExitCode maps the result of waiting for the -server llama-server
+// process to the process exit code:
+//
+//   - waitErr == nil            → 0 (clean exit);
+//   - killed by a signal (ExitCode() == -1):
+//   - signaled (we sent the signal — a graceful Ctrl-C/SIGTERM shutdown)
+//     → 0, so a routine stop is not reported as a crash;
+//   - not signaled (an unexpected signal death) → 1;
+//   - any other ExitError       → its exit code (>= 0);
+//   - any other error           → 1.
+//
+// signaled is the flag HandleSignals raises on the first signal (see
+// shutdown.markSignaled); it is what distinguishes "we stopped it" from "it
+// died on its own".
+func computeServerExitCode(waitErr error, signaled bool) int {
+	if waitErr == nil {
+		return 0
+	}
+	exitErr, ok := waitErr.(*exec.ExitError)
+	if !ok {
+		return 1
+	}
+	code := exitErr.ExitCode()
+	if code == -1 {
+		// Terminated by a signal.
+		if signaled {
+			return 0
+		}
+		return 1
+	}
+	if code >= 0 {
+		return code
+	}
+	return 1
 }

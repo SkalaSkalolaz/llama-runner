@@ -514,6 +514,29 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	// Done here, once, after the catalog is built, so every downstream reader
 	// (run, proxy, validate) sees a consistent RouterMode.
 	cfg.RouterMode = !cfg.RestartMode && len(cfg.Profiles) > 0
+
+	// Router mode builds each model's parameters from the config file's profile
+	// sections (the generated preset); BuildRouterArgs does not forward these
+	// per-model flags, and profiles are merged from the file config — not from
+	// the CLI — so a CLI tuning flag is silently lost here. Warn once, listing
+	// the names the user actually passed, instead of dropping them quietly.
+	if cfg.RouterMode {
+		tuningFlags := []string{
+			"c", "b", "ub", "fa", "parallel", "ngl", "temp", "top-p",
+			"cache-type-k", "cache-type-v", "reasoning", "reasoning-budget",
+			"spec-type", "spec-draft-model", "spec-draft-n-max", "spec-draft-ngl",
+			"mmproj", "mmproj-url", "chat-template",
+		}
+		var ignored []string
+		for _, name := range tuningFlags {
+			if given[name] {
+				ignored = append(ignored, "-"+name)
+			}
+		}
+		if len(ignored) > 0 {
+			fmt.Fprint(stderr, i18n.TF(i18n.MsgWarnRouterTuningIgnored, strings.Join(ignored, ", ")))
+		}
+	}
 	return cfg, nil
 }
 

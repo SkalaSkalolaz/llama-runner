@@ -135,6 +135,7 @@ const (
 
 	// --- Launch flow (run.go) ---
 	MsgWarnOpenaiIgnored       = "warn_openai_ignored"
+	MsgWarnRouterTuningIgnored = "warn_router_tuning_ignored"
 	MsgErrBinAbs               = "err_bin_abs"
 	MsgErrModelAbs             = "err_model_abs"
 	MsgErrMmprojAbs            = "err_mmproj_abs"
@@ -153,6 +154,7 @@ const (
 	MsgLdLibPath               = "ld_lib_path"
 	MsgErrWorkDirAbs           = "err_work_dir_abs"
 	MsgErrWorkDirUnavail       = "err_work_dir_unavail"
+	MsgErrModelsDir            = "err_models_dir"
 	MsgErrLogDirCreate         = "err_log_dir_create"
 	MsgErrLogOpenRotating      = "err_log_open_rotating"
 	MsgErrLogOpen              = "err_log_open"
@@ -644,6 +646,7 @@ var messages = map[string]i18nMessage{
 	MsgLdLibPath:              {"LD_LIBRARY_PATH для llama-server: %s", "LD_LIBRARY_PATH for llama-server: %s"},
 	MsgErrWorkDirAbs:          {"не удалось определить абсолютный путь рабочей директории: %v", "failed to determine absolute working directory path: %v"},
 	MsgErrWorkDirUnavail:      {"рабочая директория %q недоступна: %v", "working directory %q is unavailable: %v"},
+	MsgErrModelsDir:           {"каталог моделей %q недоступен или не является каталогом: %v", "models directory %q is unavailable or not a directory: %v"},
 	MsgErrLogDirCreate:        {"не удалось создать каталог для логов %q: %v", "failed to create log directory %q: %v"},
 	MsgErrLogOpenRotating:     {"не удалось открыть ротируемый лог-файл %q: %v", "failed to open rotating log file %q: %v"},
 	MsgErrLogOpen:             {"не удалось открыть лог-файл %q: %v", "failed to open log file %q: %v"},
@@ -901,7 +904,7 @@ var messages = map[string]i18nMessage{
 	MsgFlagModelsMax:        {"максимум одновременно загруженных моделей при горячей замене", "maximum number of simultaneously loaded models with hot swap"},
 	MsgFlagModelsMemMargin:  {"MiB памяти, которые роутер оставляет свободными при загрузке модели", "MiB of memory the router keeps free when loading a model"},
 	MsgFlagModelsAutoload:   {"автоматически загружать модель при первом запросе (по умолчанию true)", "automatically load a model on first request (default true)"},
-	MsgFlagModelsDir:        {"каталог GGUF-файлов для горячей замены (альтернатива --models-preset)", "directory of GGUF files for hot swap (alternative to --models-preset)"},
+	MsgFlagModelsDir:        {"каталог GGUF-файлов для горячей замены (альтернатива --models-preset; в router-режиме приоритетнее его)", "directory of GGUF files for hot swap (alternative to --models-preset; takes precedence in router mode)"},
 	MsgFlagSleepIdle:        {"секунды простоя перед выгрузкой весов модели", "seconds of idleness before unloading model weights"},
 	MsgFlagSwitchTool:       {"открыть MCP-инструмент switch_model для переключения модели из сессии", "expose the MCP switch_model tool for in-session model switching"},
 	MsgErrRouterNoProfiles:  {"переключение моделей требует секцию profiles в конфиг-файле (нечего переключать)", "model switching requires a profiles section in the config file (nothing to switch between)"},
@@ -928,6 +931,10 @@ var messages = map[string]i18nMessage{
 	MsgWarnExtraArgs: {
 		"предупреждение: проигнорировано лишних аргументов: %d — проверьте командную строку: лишнее слово перед значением флага сдвигает аргументы (значения не печатаются)",
 		"warning: ignored %d extra argument(s) — check the command line: a stray word before a flag value shifts arguments (values are not printed)",
+	},
+	MsgWarnRouterTuningIgnored: {
+		"предупреждение: флаги поштучного тюнинга %s игнорируются в router-режиме — задавайте их в профиле конфиг-файла (секция profiles), а не в командной строке",
+		"warning: per-model tuning flags %s are ignored in router mode — set them in the config file's profile section, not on the command line",
 	},
 	MsgSlackAppTokenRejected: {
 		"предупреждение: app-level токен отклонён Slack (%s) — проверьте -slack-app-token / SLACK_APP_TOKEN (ожидается xapp-... со scope connections:write)",

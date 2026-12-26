@@ -203,6 +203,148 @@ func TestRunDoctor_PrintsCommand(t *testing.T) {
 	}
 }
 
+// doctorCmdLine extracts the llama-server command line that RunDoctor prints
+// (the indented line following the "Команда llama-server:" label) and returns
+// it split into tokens.
+func doctorCmdLine(t *testing.T, out string) []string {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	for i, line := range lines {
+		if strings.Contains(line, "Команда llama-server:") && i+1 < len(lines) {
+			return strings.Fields(strings.TrimSpace(lines[i+1]))
+		}
+	}
+	t.Fatalf("command line missing from doctor output:\n%s", out)
+	return nil
+}
+
+func hasToken(tokens []string, flag string) bool {
+	for _, tok := range tokens {
+		if tok == flag {
+			return true
+		}
+	}
+	return false
+}
+
+// TestRunDoctor_RouterMode_PrintsRouterCommand covers defect D10: in router
+// mode (a profiles catalog) the report must show the REAL router command —
+// BuildRouterArgs with --models-preset and no -m — not the single-model
+// BuildServerArgs line.
+func TestRunDoctor_RouterMode_PrintsRouterCommand(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	model := filepath.Join(dir, "m.gguf")
+	if err := os.WriteFile(model, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serverBin := filepath.Join(dir, "bin")
+	if err := os.WriteFile(serverBin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.ServerBin = serverBin
+	cfg.ServerOnly = true
+	cfg.ChatTemplate = ""
+	// Router mode: a profiles catalog and no single -m model. Clear the
+	// DefaultConfig model so the report's model check does not fail on a
+	// path the router never uses.
+	cfg.Model = ""
+	cfg.RouterMode = true
+	cfg.Profiles = map[string]*config.Config{
+		"coder": {Model: model, Alias: "coder"},
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
+	}
+	tokens := doctorCmdLine(t, stdout.String())
+	if !hasToken(tokens, "--models-preset") {
+		t.Errorf("router command missing --models-preset: %v", tokens)
+	}
+	if hasToken(tokens, "-m") {
+		t.Errorf("router command must not contain -m: %v", tokens)
+	}
+}
+
+// TestRunDoctor_RouterMode_ModelsDir covers the D8/D10 interaction: with
+// -models-dir set the router command uses --models-dir and no --models-preset.
+func TestRunDoctor_RouterMode_ModelsDir(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	modelsDir := filepath.Join(dir, "models")
+	if err := os.MkdirAll(modelsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	serverBin := filepath.Join(dir, "bin")
+	if err := os.WriteFile(serverBin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.ServerBin = serverBin
+	cfg.ServerOnly = true
+	cfg.ChatTemplate = ""
+	cfg.Model = "" // router mode: no single -m model
+	cfg.RouterMode = true
+	cfg.ModelsDir = modelsDir
+	cfg.Profiles = map[string]*config.Config{
+		"coder": {Model: filepath.Join(modelsDir, "m.gguf"), Alias: "coder"},
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
+	}
+	tokens := doctorCmdLine(t, stdout.String())
+	if !hasToken(tokens, "--models-dir") {
+		t.Errorf("router command missing --models-dir: %v", tokens)
+	}
+	if hasToken(tokens, "--models-preset") {
+		t.Errorf("router command must not contain --models-preset when -models-dir is set: %v", tokens)
+	}
+	if hasToken(tokens, "-m") {
+		t.Errorf("router command must not contain -m: %v", tokens)
+	}
+}
+
+// TestRunDoctor_SingleModel_NoPresetFlag is the D10 regression guard: without
+// a profiles catalog the report keeps the single-model command line (-m
+// present, --models-preset absent), exactly as before.
+func TestRunDoctor_SingleModel_NoPresetFlag(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	dir := t.TempDir()
+	model := filepath.Join(dir, "m.gguf")
+	if err := os.WriteFile(model, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serverBin := filepath.Join(dir, "bin")
+	if err := os.WriteFile(serverBin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.Model = model
+	cfg.ServerBin = serverBin
+	cfg.ServerOnly = true
+	cfg.ChatTemplate = ""
+	// No profiles → not router mode.
+
+	var stdout, stderr bytes.Buffer
+	if code := RunDoctor(cfg, dir, fakeRunner{}, "9.9.9", &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, want 0\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
+	}
+	tokens := doctorCmdLine(t, stdout.String())
+	if !hasToken(tokens, "-m") {
+		t.Errorf("single-model command missing -m: %v", tokens)
+	}
+	if hasToken(tokens, "--models-preset") || hasToken(tokens, "--models-dir") {
+		t.Errorf("single-model command must not carry router model-source flags: %v", tokens)
+	}
+}
+
 func TestRunDoctor_ExpandsTildeInCommand(t *testing.T) {
 	dir := t.TempDir()
 	// Создаём файлы и ссылаемся на них через ~ (home=dir).

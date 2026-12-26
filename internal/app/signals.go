@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -32,11 +33,25 @@ type shutdown struct {
 	claude *exec.Cmd
 	server *exec.Cmd
 	mcp    *exec.Cmd
+	// signaled records that the first Ctrl-C/Terminate was received. It is
+	// set by HandleSignals (the only signal consumer) and read by run()'s
+	// -server mode to tell a graceful shutdown (server killed by the signal
+	// WE sent → exit 0) from an unexpected signal death (→ exit 1). Atomic
+	// because the setter (signal goroutine) and the reader (run goroutine)
+	// are different goroutines.
+	signaled atomic.Bool
 }
 
 // NewShutdown returns an empty shutdown coordinator with no children
 // registered yet.
 func NewShutdown() *shutdown { return &shutdown{} }
+
+// markSignaled records that a signal was received. Called by HandleSignals
+// on the first signal; idempotent.
+func (s *shutdown) markSignaled() { s.signaled.Store(true) }
+
+// wasSignaled reports whether a signal was received (see markSignaled).
+func (s *shutdown) wasSignaled() bool { return s.signaled.Load() }
 
 // SetClaude registers the Claude Code process. It must be called right after
 // Start so a signal arriving immediately afterwards still reaches it.
@@ -106,6 +121,10 @@ func HandleSignals(sigCh <-chan os.Signal, done <-chan struct{}, shut *shutdown,
 		}
 		sig = s
 	}
+	// Record the signal BEFORE forwarding it to the children: run()'s -server
+	// mode reads this flag to classify the server's signal death as a graceful
+	// shutdown (exit 0) rather than a failure (exit 1).
+	shut.markSignaled()
 	fmt.Fprint(stdout, i18n.TF(i18n.MsgSignalReceived, sig))
 	shut.StopAll()
 

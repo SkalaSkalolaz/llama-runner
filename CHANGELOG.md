@@ -4,6 +4,59 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.15.1
+
+### Fixed
+- **`-models-dir` now works in router mode.** Previously the router branch always
+  generated an INI preset and passed `--models-preset`, so a user-supplied
+  `-models-dir` was silently ignored. Now `-models-dir` takes precedence: the
+  directory is validated (must exist and be a directory, otherwise a localized
+  error and exit 2), no preset is generated, and the server is launched with
+  `--models-dir`. Without `-models-dir` the preset path is used as before.
+- **Router mode now forwards `--webui-mcp-proxy` and lazy mmap.** These server-level
+  switches were silently dropped in router mode (`BuildRouterArgs` did not emit them).
+  The router runs the same common argument parser as the single-model server, so both
+  are now passed globally, exactly as in single-model mode (`-lm-lazy` → `-lm mmap
+  --lazy-mode on`, `-webui-mcp-proxy` → `--webui-mcp-proxy`).
+- **Per-model CLI tuning flags in router mode are no longer silently ignored.** The
+  router builds each model's parameters from the config file's `profiles` sections, so
+  a CLI flag like `-c`, `-ngl`, `-temp`, `--spec-*`, `-mmproj*` has no effect there.
+  llama-runner now prints a single warning listing the names it dropped, pointing at the
+  `profiles` section instead.
+- **`-doctor` now shows the real router command.** In router mode (a profiles catalog)
+  the "llama-server command" section printed the single-model `BuildServerArgs` line
+  (with `-m`), which is never what actually runs. It now prints the `BuildRouterArgs`
+  command — no `-m`, with `--models-preset` (generated to a temp file whose path is
+  shown and then removed, so doctor stays process-free) or `--models-dir` when that is
+  set. Single-model mode is unchanged.
+- **`-server` mode exits 0 on a graceful signal shutdown.** When the server was
+  stopped by a signal llama-runner itself sent (Ctrl-C / SIGTERM → SIGINT to the
+  server), the process now exits 0 instead of leaking `ExitCode() == -1` through
+  `os.Exit(-1)` → 255, which made a routine shutdown look like a crash. An
+  unexpected signal death (no signal from us) still exits 1; a real exit code
+  passes through unchanged.
+- **Preflight syntax check no longer executes the verify command.** `sh -n -c`
+  is ignored by some shells (busybox ash, old dash), which then EXECUTE the
+  script during the "check". The verify script is now fed to `sh -n` through
+  stdin, which parses without running on every POSIX shell.
+
+### Changed
+- **`-plan-only` stdout is now pure plan JSON.** The human-readable plan header
+  (`Plan (N steps):`) moved from stdout to stderr, so `-plan-only > plan.json`
+  produces output that `jq` parses directly — no `sed` pre-pass needed. All other
+  diagnostics were already on stderr. (`execute.go` keeps its header on stdout:
+  that path is the human-facing run, not the JSON artifact.)
+- **Documentation clarified for `-server` (mode 1), the router model source, and
+  the Slack audit.** The `-h` help and both READMEs now state that `-server`
+  starts no proxy, does not await `/health` (`-ready-timeout` ineffective), and
+  inherits stdout/stderr for logs (`-log-file`/`-quiet-server` ignored), exiting
+  0 on a graceful signal. `-models-memory-margin` is documented as expecting a
+  MiB number. A router-mode note clarifies that `/props` describes the router
+  while the proxy's `/internal/model` is the source of truth for the active
+  model. `-doctor` exit codes are documented (0 ok / 1 missing path or agent /
+  2 invalid config). The Slack audit-log location is corrected from "stderr" to
+  `~/.cache/llama-runner/slack.log`. CLI examples use `qwen3.8-*` aliases.
+
 ## v1.15.0
 
 ### Added

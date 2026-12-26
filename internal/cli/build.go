@@ -141,6 +141,15 @@ func BuildRouterArgs(cfg *config.Config, presetPath string) []string {
 	if cfg.Jinja {
 		args = append(args, "--jinja")
 	}
+	// Server-level switches the router accepts globally (verified against
+	// `llama-server --help`: the router runs the same common arg parser, so
+	// these are not per-model preset keys). Same emission as BuildServerArgs.
+	if cfg.McpProxy {
+		args = append(args, "--webui-mcp-proxy")
+	}
+	if cfg.LazyMmap {
+		args = append(args, "-lm", "mmap", "--lazy-mode", "on")
+	}
 	if cfg.FitMode != "" {
 		args = append(args, "--fit", cfg.FitMode)
 	}
