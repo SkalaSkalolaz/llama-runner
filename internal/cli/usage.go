@@ -143,7 +143,10 @@ func PrintUsageRU(w io.Writer) {
   -models-dir string   директория INI-пресетов (вместо --models-preset)
   -sleep-idle-seconds string  засыпание через N секунд простоя
   -switch-tool         включить MCP-инструмент switch_model для LLM
-                       (только с горячей заменой, несовместим с -restart)
+                       (только с горячей заменой, несовместим с -restart;
+                       с -claude/-agent claude включается автоматически)
+  -no-switch-tool      запретить MCP-инструмент switch_model (отменяет
+                       авто-включение для -claude/-agent claude)
 
 Slack (бот Socket Mode: уведомления и удалённое управление):
   -slack               включить интеграцию со Slack (бот Socket Mode:
@@ -358,7 +361,10 @@ Model switching (default: hot swap without restart):
   -models-dir string   directory of INI presets (instead of --models-preset)
   -sleep-idle-seconds string  sleep after N seconds idle
   -switch-tool         enable MCP tool switch_model for LLM-driven switching
-                       (hot swap only, incompatible with -restart)
+                       (hot swap only, incompatible with -restart;
+                       auto-enabled with -claude/-agent claude)
+  -no-switch-tool      forbid the MCP switch_model tool (overrides the
+                       auto-enable for -claude/-agent claude)
 
 Slack (Socket Mode bot: notifications and remote control):
   -slack               enable Slack integration (Socket Mode bot:

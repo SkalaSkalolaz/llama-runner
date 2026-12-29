@@ -377,15 +377,17 @@ const (
 	MsgPreflightFailed    = "preflight_failed"
 
 	// --- Model switching (internal/cli, internal/proxy, internal/routerpreset) ---
-	MsgFlagRestart          = "flag_restart"
-	MsgFlagModelsMax        = "flag_models_max"
-	MsgFlagModelsMemMargin  = "flag_models_mem_margin"
-	MsgFlagModelsAutoload   = "flag_models_autoload"
-	MsgFlagModelsDir        = "flag_models_dir"
-	MsgFlagSleepIdle        = "flag_sleep_idle"
-	MsgFlagSwitchTool       = "flag_switch_tool"
-	MsgErrRouterNoProfiles  = "err_router_no_profiles"
-	MsgErrSwitchToolRestart = "err_switch_tool_restart"
+	MsgFlagRestart           = "flag_restart"
+	MsgFlagModelsMax         = "flag_models_max"
+	MsgFlagModelsMemMargin   = "flag_models_mem_margin"
+	MsgFlagModelsAutoload    = "flag_models_autoload"
+	MsgFlagModelsDir         = "flag_models_dir"
+	MsgFlagSleepIdle         = "flag_sleep_idle"
+	MsgFlagSwitchTool        = "flag_switch_tool"
+	MsgFlagNoSwitchTool      = "flag_no_switch_tool"
+	MsgErrRouterNoProfiles   = "err_router_no_profiles"
+	MsgErrSwitchToolRestart  = "err_switch_tool_restart"
+	MsgErrSwitchToolConflict = "err_switch_tool_conflict"
 
 	MsgWarnOpenaiForcesRestart = "warn_openai_forces_restart"
 
@@ -900,15 +902,17 @@ var messages = map[string]i18nMessage{
 	MsgPreflightFailed:    {"план не прошёл preflight: %s", "the plan failed preflight: %s"},
 
 	// --- Model switching ---
-	MsgFlagRestart:          {"переключение моделей через полный перезапуск llama-server (по умолчанию — горячая замена без перезапуска)", "switch models by fully restarting llama-server (default is hot swap without restart)"},
-	MsgFlagModelsMax:        {"максимум одновременно загруженных моделей при горячей замене", "maximum number of simultaneously loaded models with hot swap"},
-	MsgFlagModelsMemMargin:  {"MiB памяти, которые роутер оставляет свободными при загрузке модели", "MiB of memory the router keeps free when loading a model"},
-	MsgFlagModelsAutoload:   {"автоматически загружать модель при первом запросе (по умолчанию true)", "automatically load a model on first request (default true)"},
-	MsgFlagModelsDir:        {"каталог GGUF-файлов для горячей замены (альтернатива --models-preset; в router-режиме приоритетнее его)", "directory of GGUF files for hot swap (alternative to --models-preset; takes precedence in router mode)"},
-	MsgFlagSleepIdle:        {"секунды простоя перед выгрузкой весов модели", "seconds of idleness before unloading model weights"},
-	MsgFlagSwitchTool:       {"открыть MCP-инструмент switch_model для переключения модели из сессии", "expose the MCP switch_model tool for in-session model switching"},
-	MsgErrRouterNoProfiles:  {"переключение моделей требует секцию profiles в конфиг-файле (нечего переключать)", "model switching requires a profiles section in the config file (nothing to switch between)"},
-	MsgErrSwitchToolRestart: {"-switch-tool несовместим с -restart: MCP-инструмент switch_model работает только с горячей заменой (уберите -restart или -switch-tool)", "-switch-tool is incompatible with -restart: the switch_model MCP tool works only with hot swap (drop -restart or -switch-tool)"},
+	MsgFlagRestart:           {"переключение моделей через полный перезапуск llama-server (по умолчанию — горячая замена без перезапуска)", "switch models by fully restarting llama-server (default is hot swap without restart)"},
+	MsgFlagModelsMax:         {"максимум одновременно загруженных моделей при горячей замене", "maximum number of simultaneously loaded models with hot swap"},
+	MsgFlagModelsMemMargin:   {"MiB памяти, которые роутер оставляет свободными при загрузке модели", "MiB of memory the router keeps free when loading a model"},
+	MsgFlagModelsAutoload:    {"автоматически загружать модель при первом запросе (по умолчанию true)", "automatically load a model on first request (default true)"},
+	MsgFlagModelsDir:         {"каталог GGUF-файлов для горячей замены (альтернатива --models-preset; в router-режиме приоритетнее его)", "directory of GGUF files for hot swap (alternative to --models-preset; takes precedence in router mode)"},
+	MsgFlagSleepIdle:         {"секунды простоя перед выгрузкой весов модели", "seconds of idleness before unloading model weights"},
+	MsgFlagSwitchTool:        {"открыть MCP-инструмент switch_model для переключения модели из сессии", "expose the MCP switch_model tool for in-session model switching"},
+	MsgFlagNoSwitchTool:      {"запретить MCP-инструмент switch_model (отменяет авто-включение для -claude/-agent claude)", "forbid the MCP switch_model tool (overrides the auto-enable for -claude/-agent claude)"},
+	MsgErrRouterNoProfiles:   {"переключение моделей требует секцию profiles в конфиг-файле (нечего переключать)", "model switching requires a profiles section in the config file (nothing to switch between)"},
+	MsgErrSwitchToolRestart:  {"-switch-tool несовместим с -restart: MCP-инструмент switch_model работает только с горячей заменой (уберите -restart или -switch-tool)", "-switch-tool is incompatible with -restart: the switch_model MCP tool works only with hot swap (drop -restart or -switch-tool)"},
+	MsgErrSwitchToolConflict: {"-switch-tool и -no-switch-tool взаимоисключающие (уберите один из них)", "-switch-tool and -no-switch-tool are mutually exclusive (drop one of them)"},
 
 	// --- Streaming & resume (internal/orchestrator, app/execute.go) ---
 

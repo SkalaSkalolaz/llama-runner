@@ -482,3 +482,82 @@ func TestParseFlags_SwitchToolRestartConflict(t *testing.T) {
 		t.Error("-switch-tool + -restart should fail validation")
 	}
 }
+
+// TestParseFlags_SwitchToolAutoEnableClaude checks that -claude and
+// -agent claude auto-enable the switch tool in router mode, and that
+// -no-switch-tool is the explicit opt-out.
+func TestParseFlags_SwitchToolAutoEnableClaude(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	content := `{"profiles": {"coder": {"alias": "coder"}, "deep": {"alias": "deep"}}}`
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantTool bool
+		wantErr  bool
+	}{
+		{
+			name:     "-claude auto-enables switch tool",
+			args:     []string{"-config", cfgPath, "-claude"},
+			wantTool: true,
+		},
+		{
+			name:     "-agent claude auto-enables switch tool",
+			args:     []string{"-config", cfgPath, "-agent", "claude"},
+			wantTool: true,
+		},
+		{
+			name:     "-claude -no-switch-tool disables",
+			args:     []string{"-config", cfgPath, "-claude", "-no-switch-tool"},
+			wantTool: false,
+		},
+		{
+			name:     "-no-switch-tool alone (opencode) disables",
+			args:     []string{"-config", cfgPath, "-no-switch-tool"},
+			wantTool: false,
+		},
+		{
+			name:     "-claude -restart does not auto-enable (no router)",
+			args:     []string{"-config", cfgPath, "-claude", "-restart"},
+			wantTool: false,
+		},
+		{
+			name:    "-switch-tool -no-switch-tool is a conflict",
+			args:    []string{"-config", cfgPath, "-switch-tool", "-no-switch-tool"},
+			wantErr: true,
+		},
+		{
+			name:     "opencode without flags stays off",
+			args:     []string{"-config", cfgPath},
+			wantTool: false,
+		},
+		{
+			name:     "opencode with -switch-tool stays on",
+			args:     []string{"-config", cfgPath, "-switch-tool"},
+			wantTool: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b bytes.Buffer
+			cfg, err := ParseFlags(tt.args, &b)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.SwitchTool != tt.wantTool {
+				t.Errorf("SwitchTool = %v, want %v", cfg.SwitchTool, tt.wantTool)
+			}
+		})
+	}
+}

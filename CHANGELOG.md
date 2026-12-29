@@ -4,6 +4,23 @@ All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## v1.15.2
+
+### Added
+- **`-switch-tool` is now auto-enabled with `-claude`/`-agent claude`.** When
+  launching a Claude Code session in router mode (hot swap with a profiles
+  catalog), the MCP `switch_model` tool is registered automatically — no need
+  to remember the flag. The tool lets the active LLM switch models in-session
+  via `mcp__switch__switch_model`.
+- **New `-no-switch-tool` flag** to explicitly forbid the MCP `switch_model`
+  tool. This overrides the auto-enable for `-claude`/`-agent claude` and also
+  disables the tool for opencode sessions. Passing both `-switch-tool` and
+  `-no-switch-tool` is a conflict (error).
+
+### Changed
+- The `-switch-tool` flag description in help text now mentions the auto-enable
+  behavior with `-claude`/`-agent claude`.
+
 ## v1.15.1
 
 ### Fixed

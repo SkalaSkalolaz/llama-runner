@@ -231,6 +231,8 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	fs.StringVar(&cfg.ModelsDir, "models-dir", cfg.ModelsDir, i18n.T(i18n.MsgFlagModelsDir))
 	fs.StringVar(&cfg.SleepIdle, "sleep-idle-seconds", cfg.SleepIdle, i18n.T(i18n.MsgFlagSleepIdle))
 	fs.BoolVar(&cfg.SwitchTool, "switch-tool", cfg.SwitchTool, i18n.T(i18n.MsgFlagSwitchTool))
+	var noSwitchTool bool
+	fs.BoolVar(&noSwitchTool, "no-switch-tool", false, i18n.T(i18n.MsgFlagNoSwitchTool))
 
 	// Slack integration (-slack). Tokens default to the environment so they
 	// never have to be typed on a command line that lands in shell history;
@@ -265,6 +267,7 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	var sawModel, sawDownload, sawCtx bool
 	given := make(map[string]bool)
 	var agentSet, claudeSet, toolsSet bool
+	var switchToolSet, noSwitchToolSet bool
 	fs.Visit(func(f *flag.Flag) {
 		given[f.Name] = true
 		switch f.Name {
@@ -272,6 +275,10 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 			agentSet = true
 		case "claude":
 			claudeSet = true
+		case "switch-tool":
+			switchToolSet = true
+		case "no-switch-tool":
+			noSwitchToolSet = true
 		case "claude-bin", "agent-bin":
 			cfg.AgentBinSet = true
 		case "tools":
@@ -514,6 +521,22 @@ func ParseFlagsWithHome(args []string, stderr io.Writer, home string) (*config.C
 	// Done here, once, after the catalog is built, so every downstream reader
 	// (run, proxy, validate) sees a consistent RouterMode.
 	cfg.RouterMode = !cfg.RestartMode && len(cfg.Profiles) > 0
+
+	// Switch-tool resolution. -no-switch-tool is the explicit opt-out and
+	// wins over everything; -switch-tool stays for opencode and backward
+	// compatibility. With neither flag given, a Claude Code session gets the
+	// tool automatically (hot swap is the point of running Claude Code under
+	// llama-runner), but only when the router path can actually serve it:
+	// -restart has no router state to switch, and without a profiles catalog
+	// there is nothing to switch to.
+	if noSwitchToolSet && switchToolSet {
+		return nil, i18n.Errorv(i18n.MsgErrSwitchToolConflict)
+	}
+	if noSwitchToolSet {
+		cfg.SwitchTool = false
+	} else if kind == agentkind.KindClaude && !switchToolSet && cfg.RouterMode {
+		cfg.SwitchTool = true
+	}
 
 	// Router mode builds each model's parameters from the config file's profile
 	// sections (the generated preset); BuildRouterArgs does not forward these

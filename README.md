@@ -189,7 +189,8 @@ for OpenCode unless explicitly configured. The Claude Code path is unchanged.
 | `-models-autoload` | `true` | Auto-load models on first request |
 | `-models-dir` | | Directory of INI presets (instead of `--models-preset`) |
 | `-sleep-idle-seconds` | | Sleep after N seconds idle |
-| `-switch-tool` | `false` | MCP tool `switch_model` for LLM |
+| `-switch-tool` | `false` | MCP tool `switch_model` for LLM (auto-enabled with `-claude`/`-agent claude`) |
+| `-no-switch-tool` | `false` | Forbid the MCP `switch_model` tool (overrides auto-enable) |
 
 ### Slack
 | Flag | Default | Description |
